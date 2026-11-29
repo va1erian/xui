@@ -9,6 +9,7 @@ use std::rc::Rc;
 use super::model::{CellData, Column, ColumnWidth, ListModel, SelectionMode, SortDirection};
 use crate::icon::IconRef;
 use crate::units::Dip;
+use crate::widget::press::PendingCollapse;
 
 /// The design height of one row.
 pub(crate) const ROW: Dip = Dip(22.0);
@@ -102,6 +103,8 @@ pub(crate) struct State {
     pub(crate) sort: Option<(usize, SortDirection)>,
     /// The column boundary the pointer is dragging, if any.
     pub(crate) resize: Option<Resize>,
+    /// A press inside a multi-selection whose collapse waits for the release.
+    pub(crate) pending: Option<PendingCollapse>,
     pub(crate) enabled: bool,
 }
 
@@ -159,6 +162,19 @@ impl State {
         if self.anchor.is_none() {
             self.anchor = Some(row);
         }
+    }
+
+    /// Selects every row (Ctrl+A), keeping the focus and moving the anchor to
+    /// it so Shift+arrow extends from there. [`SelectionMode::Single`] holds
+    /// one row only, so it is left alone.
+    pub(crate) fn select_all(&mut self) {
+        let len = self.len();
+        if self.mode == SelectionMode::Single || len == 0 {
+            return;
+        }
+        self.selected = (0..len).collect();
+        let focus = *self.focused.get_or_insert(0);
+        self.anchor = Some(focus);
     }
 
     /// Pulls the scroll offset back so the last row ends the view, when the

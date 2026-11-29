@@ -34,6 +34,7 @@ mod numberfield;
 mod panel;
 mod placeable;
 mod popup;
+mod press;
 mod progressbar;
 mod radiogroup;
 pub mod scrollbar;

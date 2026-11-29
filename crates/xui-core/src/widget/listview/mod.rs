@@ -146,6 +146,7 @@ impl<M: 'static> ListView<M> {
             reveal: None,
             sort: None,
             resize: None,
+            pending: None,
             enabled: true,
         }));
         let mappers = Rc::new(Mappers::new());

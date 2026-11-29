@@ -49,10 +49,52 @@ pub(crate) fn paint(canvas: &mut dyn Canvas, state: &State, theme: &Theme, outli
         let tile = cell.offset(content.left, content.top - state.offset);
         paint_tile(canvas, state, theme, tile, index, metrics, dpi);
     }
+    if let Some(marquee) = state.marquee.as_ref().filter(|marquee| marquee.is_active()) {
+        let band = marquee
+            .rect(state.offset)
+            .offset(content.left, content.top - state.offset);
+        paint_marquee(canvas, band, theme);
+    }
     canvas.pop_clip();
 
     if outline {
         canvas.stroke_rect(bounds, theme.accent, 2.0);
+    }
+}
+
+/// How opaque the rubber band's accent fill is, out of 255.
+const MARQUEE_ALPHA: u8 = 0x40;
+
+/// Draws the rubber band: a translucent accent fill under a one-pixel accent
+/// border. The band is at least a pixel each way, so a straight drag still
+/// shows.
+fn paint_marquee(canvas: &mut dyn Canvas, band: Rect, theme: &Theme) {
+    let band = Rect::new(
+        band.left,
+        band.top,
+        band.right.max(band.left + 1),
+        band.bottom.max(band.top + 1),
+    );
+    let fill = Rgba {
+        a: MARQUEE_ALPHA,
+        ..Rgba::from(theme.accent)
+    };
+    canvas.fill_rect_rgba(band, fill);
+    // Four pixel-aligned fills keep the border crisp where a 1 px stroke on
+    // the rectangle's edge would straddle two pixel rows.
+    let Rect {
+        left,
+        top,
+        right,
+        bottom,
+    } = band;
+    for edge in [
+        Rect::new(left, top, right, top + 1),
+        Rect::new(left, bottom - 1, right, bottom),
+        Rect::new(left, top, left + 1, bottom),
+        Rect::new(right - 1, top, right, bottom),
+    ] {
+        canvas.fill_rect(edge, theme.accent);
     }
 }
 

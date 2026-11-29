@@ -161,3 +161,45 @@ fn the_view_uses_the_same_geometry() {
     let point = super::center(&view, 2);
     assert!(point.x >= 0);
 }
+
+#[test]
+fn items_in_hits_the_tiles_a_rectangle_touches_and_skips_gaps() {
+    let m = metrics(IconSize::Large);
+    let hits = |rect: Rect| layout::items_in(rect, 3, m, 8).collect::<Vec<_>>();
+    // Inside tile 0 only.
+    assert_eq!(hits(Rect::new(1, 1, 5, 5)), vec![0]);
+    // Across the first gap into the next column and row.
+    assert_eq!(
+        hits(Rect::new(
+            m.width - 1,
+            m.height - 1,
+            m.width + m.gap + 1,
+            m.height + m.gap + 1
+        )),
+        vec![0, 1, 3, 4]
+    );
+    // Wholly inside the gap between tiles 0 and 1.
+    assert!(hits(Rect::new(m.width, 0, m.width + m.gap, m.height)).is_empty());
+    // A rectangle past the model, or before the origin, or empty.
+    assert_eq!(
+        hits(Rect::new(-50, -50, 10_000, 10_000)),
+        (0..8).collect::<Vec<_>>()
+    );
+    assert!(hits(Rect::new(10, 10, 10, 40)).is_empty());
+    assert!(
+        layout::items_in(Rect::new(0, 0, 100, 100), 3, m, 0)
+            .next()
+            .is_none()
+    );
+}
+
+#[test]
+fn the_band_scroll_step_follows_the_overshoot() {
+    use super::super::marquee::scroll_step;
+    assert_eq!(scroll_step(50, 100, 70), 0, "inside the viewport");
+    assert_eq!(scroll_step(100, 100, 70), 8, "an eighth of a row at least");
+    assert_eq!(scroll_step(130, 100, 70), 31);
+    assert_eq!(scroll_step(5000, 100, 70), 70, "a row at most");
+    assert_eq!(scroll_step(-20, 100, 70), -20);
+    assert_eq!(scroll_step(-5000, 100, 70), -70);
+}

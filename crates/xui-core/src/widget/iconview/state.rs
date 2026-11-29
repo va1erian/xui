@@ -8,10 +8,12 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use super::layout;
+use super::marquee::Marquee;
 use super::metrics::Metrics;
 use super::model::{IconModel, IconSize};
 use crate::geometry::Rect;
 use crate::widget::SelectionMode;
+use crate::widget::press::PendingCollapse;
 
 /// The column count and scroll metrics of one viewport. Computed once from the
 /// node's bounds and DPI, so the painter, the hit test and the scrollbar agree
@@ -47,6 +49,10 @@ pub(crate) struct State {
     /// Whether the control currently holds the keyboard focus, so the painter
     /// draws the focus rectangle.
     pub(crate) has_focus: bool,
+    /// A press inside a multi-selection whose collapse waits for the release.
+    pub(crate) pending: Option<PendingCollapse>,
+    /// The rubber band being dragged, if any.
+    pub(crate) marquee: Option<Marquee>,
     /// The metrics of the current `(size, dpi)`, so the paint hot path does not
     /// rederive them per tile.
     cache: Cell<Option<(IconSize, u32, Metrics)>>,
@@ -71,6 +77,8 @@ impl State {
             offset: 0,
             enabled: true,
             has_focus: false,
+            pending: None,
+            marquee: None,
             cache: Cell::new(None),
         }
     }
@@ -123,6 +131,19 @@ impl State {
         if self.anchor.is_none() {
             self.anchor = Some(item);
         }
+    }
+
+    /// Selects every item (Ctrl+A), keeping the focus and moving the anchor to
+    /// it so Shift+arrow extends from there. Only a multi-selection mode can
+    /// hold more than one item, so [`SelectionMode::Single`] is left alone.
+    pub(crate) fn select_all(&mut self) {
+        let len = self.len();
+        if self.mode == SelectionMode::Single || len == 0 {
+            return;
+        }
+        self.selected = (0..len).collect();
+        let focus = *self.focused.get_or_insert(0);
+        self.anchor = Some(focus);
     }
 
     /// Clears the selection, focus and anchor. Returns whether anything changed.
@@ -221,6 +242,7 @@ impl State {
         }
         self.anchor = self.focused;
         self.hover = None;
+        self.pending = None;
         self.offset = 0;
     }
 }

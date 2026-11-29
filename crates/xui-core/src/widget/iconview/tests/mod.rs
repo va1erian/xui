@@ -17,6 +17,7 @@ use crate::message::{Key, Modifiers, MouseButton};
 
 mod interaction;
 mod layout_math;
+mod marquee;
 mod properties;
 mod selection;
 

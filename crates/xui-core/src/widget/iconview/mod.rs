@@ -17,6 +17,13 @@
 //! [`on_context`](IconView::on_context). A left click selects, a double click or
 //! Return activates, and a right click selects an unselected tile and reports
 //! the pointer position.
+//!
+//! In multi-select mode a press on empty space and a drag draws a rubber band
+//! that selects the tiles it touches (Ctrl toggles them against the existing
+//! selection) and scrolls the view when it leaves it; Ctrl+A selects every
+//! item. A plain press on a tile of a multi-selection keeps the selection
+//! until the button comes up without a drag, so the whole set can be dragged.
+//! The selection message is raised only when the selection changes.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -37,6 +44,7 @@ mod bar;
 mod events;
 mod keyboard;
 mod layout;
+mod marquee;
 mod metrics;
 mod model;
 mod paint;
