@@ -300,3 +300,29 @@ fn a_view_disabled_mid_band_still_lets_go_of_the_pointer() {
     assert!(backend.live_timers().is_empty());
     assert!(items.state.borrow().marquee.is_none());
 }
+
+#[test]
+fn edge_paths_of_the_band_and_select_all_are_inert() {
+    let (backend, core, ui) = setup();
+    let items = multi(&ui, 6, HEIGHT);
+    let single = view(&ui, 6);
+    let runtime = Runtime::primary(core, TestApp(log()));
+
+    // A tick before the pointer passes the drag distance changes nothing.
+    runtime.deliver(items.id(), &left(500, 10));
+    let timer = backend.live_timers()[0];
+    runtime.deliver(WidgetId::NONE, &Event::Timer { id: timer });
+    assert!(items.selection().is_empty());
+    assert_eq!(items.state.borrow().offset, 0);
+
+    // Losing the capture ends the band and its timer, keeping its selection.
+    runtime.deliver(items.id(), &move_to(300, 100));
+    runtime.deliver(items.id(), &Event::CaptureChanged);
+    assert!(items.state.borrow().marquee.is_none());
+    assert!(backend.live_timers().is_empty());
+    assert_eq!(items.selection(), vec![1, 3]);
+
+    // A single-select view keeps its one item.
+    single.select_all();
+    assert_eq!(single.selection(), vec![0]);
+}
