@@ -42,8 +42,13 @@ pub(crate) fn mapper<M: 'static>(
                 ..
             } = event
             {
-                state.borrow_mut().pending = None;
+                {
+                    let mut state = state.borrow_mut();
+                    state.pending = None;
+                    resize::finish(&mut state);
+                }
                 ui.release_capture();
+                ui.set_cursor(id, Cursor::Default);
             }
             return None;
         }
