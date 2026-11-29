@@ -36,6 +36,15 @@ pub(crate) fn mapper<M: 'static>(
         }
         // In design mode the editor handles input, not the widget.
         if (ui.is_design_mode() && event.is_input()) || !state.borrow().enabled {
+            // A list disabled mid-press still lets go of the pointer.
+            if let Event::MouseUp {
+                button: MouseButton::Left,
+                ..
+            } = event
+            {
+                state.borrow_mut().pending = None;
+                ui.release_capture();
+            }
             return None;
         }
         handle(&ui, id, &state, &mappers, &bar, event)
@@ -140,7 +149,11 @@ fn handle<M: 'static>(
                     ui.invalidate(bar.id());
                     if deferred {
                         ui.set_capture(id);
-                        return None;
+                        // The set is unchanged, but `on_select` reports the
+                        // focused row, which moved.
+                        if mappers.selection.borrow().is_some() {
+                            return None;
+                        }
                     }
                     selection_message(mappers, state)
                 }

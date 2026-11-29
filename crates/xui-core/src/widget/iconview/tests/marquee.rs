@@ -91,29 +91,70 @@ fn the_band_scrolls_the_view_and_keeps_selecting() {
     let runtime = Runtime::primary(core, TestApp(log()));
 
     runtime.deliver(items.id(), &left(500, 10));
-    // 50 px below the viewport scrolls 50 px at once.
+    // The move selects up to the pointer but leaves scrolling to the timer.
     runtime.deliver(items.id(), &move_to(300, 150));
-    let offset = items.state.borrow().offset;
-    assert_eq!(offset, 51);
-    assert_eq!(
-        items.selection(),
-        vec![1, 3, 5],
-        "the band reaches content y 201, the third row"
-    );
+    assert_eq!(items.state.borrow().offset, 0);
+    assert_eq!(items.selection(), vec![1, 3, 5], "up to content y 150");
 
-    // Held still below the view, the timer keeps scrolling.
+    // Each tick 50 px below the viewport scrolls 51 px and keeps selecting.
     let timer: Vec<TimerId> = backend.live_timers();
     assert_eq!(timer.len(), 1);
-    runtime.deliver(WidgetId::NONE, &Event::Timer { id: timer[0] });
-    assert!(items.state.borrow().offset > offset);
+    let tick = Event::Timer { id: timer[0] };
+    runtime.deliver(WidgetId::NONE, &tick);
+    assert_eq!(items.state.borrow().offset, 51);
+    runtime.deliver(WidgetId::NONE, &tick);
+    assert_eq!(items.state.borrow().offset, 102);
     assert!(items.selection().contains(&7), "the fourth row joined");
 
-    // Above the view it scrolls back up.
+    // Above the view it scrolls back up a row per tick at most.
     runtime.deliver(items.id(), &move_to(300, -500));
-    let after = items.state.borrow().offset;
-    assert!(after < offset + 51, "scrolled up: {after}");
+    runtime.deliver(WidgetId::NONE, &tick);
+    assert_eq!(items.state.borrow().offset, 32);
     runtime.deliver(items.id(), &release(300, -500));
     assert!(backend.live_timers().is_empty());
+}
+
+#[test]
+fn without_a_timer_each_move_scrolls_the_band() {
+    let (backend, core, ui) = setup();
+    backend.set_timers_available(false);
+    let items = multi(&ui, 40, 100);
+    let runtime = Runtime::primary(core, TestApp(log()));
+
+    runtime.deliver(items.id(), &left(500, 10));
+    runtime.deliver(items.id(), &move_to(300, 150));
+    assert_eq!(items.state.borrow().offset, 51);
+    assert_eq!(items.selection(), vec![1, 3, 5], "up to content y 201");
+}
+
+#[test]
+fn a_straight_drag_selects_what_it_crosses() {
+    let (_backend, core, ui) = setup();
+    // Five tiles leave the slot under the right column empty.
+    let items = multi(&ui, 5, HEIGHT);
+    let runtime = Runtime::primary(core, TestApp(log()));
+
+    runtime.deliver(items.id(), &left(300, 150));
+    runtime.deliver(items.id(), &move_to(300, 20));
+    assert_eq!(items.selection(), vec![1, 3]);
+}
+
+#[test]
+fn a_release_on_an_item_the_model_dropped_changes_nothing() {
+    let (_backend, core, ui) = setup();
+    let items = multi(&ui, 6, HEIGHT);
+    let runtime = Runtime::primary(core, TestApp(log()));
+    items.set_selection(&[1, 5]);
+
+    let point = center(&items, 5);
+    runtime.deliver(items.id(), &left(point.x, point.y));
+    items.state.borrow_mut().model = Rc::new(vec!["a".to_string(), "b".to_string()]);
+    runtime.deliver(items.id(), &release(point.x, point.y));
+    assert_eq!(
+        items.selection(),
+        vec![1, 5],
+        "no collapse to a missing item"
+    );
 }
 
 #[test]

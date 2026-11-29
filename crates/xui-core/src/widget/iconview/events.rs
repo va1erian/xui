@@ -217,9 +217,18 @@ fn left_press<M: 'static>(cx: &Rc<Ctx<M>>, at: Point, modifiers: Modifiers, dpi:
 /// pressed tile when no drag came in between.
 fn left_release<M: 'static>(cx: &Ctx<M>) -> Option<M> {
     let before = selection_snapshot(&cx.state);
-    let pending = cx.state.borrow_mut().pending.take();
-    if let Some(press) = pending {
-        cx.state.borrow_mut().set_single(press.item);
+    let collapsed = {
+        let mut state = cx.state.borrow_mut();
+        // A model that shrank under the press may have dropped the item.
+        match state.pending.take() {
+            Some(press) if press.item < state.len() => {
+                state.set_single(press.item);
+                true
+            }
+            _ => false,
+        }
+    };
+    if collapsed {
         cx.ui.invalidate(cx.id);
     }
     marquee::end(cx);

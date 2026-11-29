@@ -66,7 +66,9 @@ impl Marquee {
     /// The selection the rectangle makes over the base it started from.
     fn selection(&self, state: &State, viewport: &Viewport, dpi: u32) -> BTreeSet<usize> {
         let hits = layout::items_in(
-            self.rect(state.offset),
+            // Inclusive of the pointer's pixel, as painted, so a perfectly
+            // straight drag still selects what it crosses.
+            inclusive(self.rect(state.offset)),
             viewport.columns,
             state.metrics(dpi),
             state.len(),
@@ -100,6 +102,8 @@ pub(crate) fn scroll_step(y: i32, height: i32, stride: i32) -> i32 {
 /// Starts a gesture at node-local `at`. Ctrl keeps the selection to toggle
 /// against; otherwise the press has already cleared it.
 pub(super) fn begin<M: 'static>(cx: &Rc<Ctx<M>>, at: Point, ctrl: bool) {
+    // A press whose release never arrived must not leak its timer.
+    end(cx);
     let timer = cx.ui.set_timer(SCROLL_MILLIS);
     let timer = (timer.0 != 0).then(|| {
         let listener = Rc::clone(cx);
@@ -129,7 +133,7 @@ pub(super) fn begin<M: 'static>(cx: &Rc<Ctx<M>>, at: Point, ctrl: bool) {
 /// under way, else the selection message (if the selection changed).
 pub(super) fn drag<M: 'static>(cx: &Ctx<M>, at: Point) -> Option<Option<M>> {
     let dpi = cx.ui.dpi();
-    {
+    let timed = {
         let mut state = cx.state.borrow_mut();
         let offset = state.offset;
         let marquee = state.marquee.as_mut()?;
@@ -141,8 +145,22 @@ pub(super) fn drag<M: 'static>(cx: &Ctx<M>, at: Point) -> Option<Option<M>> {
         if !marquee.active {
             return Some(None);
         }
-    }
-    Some(step(cx, dpi))
+        marquee.timer.is_some()
+    };
+    // The timer paces the auto-scroll, so its speed does not depend on how
+    // often the pointer reports; without one, each move scrolls instead.
+    Some(step(cx, dpi, !timed))
+}
+
+/// `rect` grown by a pixel right and down, so it includes the pixels its
+/// right and bottom edges sit on.
+fn inclusive(rect: Rect) -> Rect {
+    Rect::new(
+        rect.left,
+        rect.top,
+        rect.right.saturating_add(1),
+        rect.bottom.saturating_add(1),
+    )
 }
 
 /// One auto-scroll tick: scrolls while the pointer is outside the viewport.
@@ -153,11 +171,15 @@ fn tick<M: 'static>(cx: &Ctx<M>) -> Option<M> {
         .marquee
         .as_ref()
         .is_some_and(Marquee::is_active);
-    if active { step(cx, cx.ui.dpi()) } else { None }
+    if active {
+        step(cx, cx.ui.dpi(), true)
+    } else {
+        None
+    }
 }
 
-/// Scrolls one step toward the pointer, reselects and repaints.
-fn step<M: 'static>(cx: &Ctx<M>, dpi: u32) -> Option<M> {
+/// Scrolls one step toward the pointer when `scroll`, reselects and repaints.
+fn step<M: 'static>(cx: &Ctx<M>, dpi: u32, scroll: bool) -> Option<M> {
     let before = selection_snapshot(&cx.state);
     {
         let bounds = cx.ui.bounds(cx.id);
@@ -165,7 +187,11 @@ fn step<M: 'static>(cx: &Ctx<M>, dpi: u32) -> Option<M> {
         let viewport = state.viewport(bounds, dpi);
         let stride = state.metrics(dpi).stride_y();
         let pointer = state.marquee.as_ref()?.pointer;
-        let delta = scroll_step(pointer.y, viewport.height, stride);
+        let delta = if scroll {
+            scroll_step(pointer.y, viewport.height, stride)
+        } else {
+            0
+        };
         state.offset = state.offset.saturating_add(delta);
         state.clamp_offset(bounds, dpi);
         let next = state.marquee.as_ref()?.selection(&state, &viewport, dpi);
