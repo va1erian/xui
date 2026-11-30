@@ -154,6 +154,22 @@
   sets the task bar icon too.
 - **`D2dBackend::native_window`** returns the window's `HWND`, so
   `Ui::native_window()` works on the Direct2D backend.
+- **`IconView` multi-selection gestures.** In multi-select mode a press on
+  empty space and a drag draws a rubber band that selects the tiles it
+  touches, live; Ctrl at the press toggles them against the selection, and
+  the view auto-scrolls while the pointer is above or below it. Ctrl+A (and
+  the new `IconView::select_all`, which raises no message) selects every
+  item. A plain press on a tile of a multi-selection keeps the selection and
+  collapses it only when the button comes up without a drag, so the whole set
+  can be dragged; `ListView` does the same and gains `ListView::select_all`.
+
+### Changed
+
+- **`IconView` raises its selection message only when it changes**: the set
+  for `on_selection`, the set or the focused item for `on_select`. Clicking
+  the tile that is already the selection, or empty space with nothing
+  selected, no longer raises one. Ctrl+click on empty space in multi-select
+  mode keeps the selection instead of clearing it.
 
 ### Fixed
 

@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 //! The icon view's keyboard mapper: arrow/Home/End/Page navigation, Ctrl+Space
-//! toggling, Return activation and the Menu-key context request.
+//! toggling, Ctrl+A, Return activation and the Menu-key context request.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -94,6 +94,7 @@ pub(super) fn handle_key<M: 'static>(
                 current.saturating_add(page_step).min(len - 1),
                 shift,
             ),
+            Key::A if modifiers.ctrl && state.mode != SelectionMode::Single => state.select_all(),
             Key::SPACE if state.mode == SelectionMode::Multi => {
                 if let Some(item) = state.focused {
                     state.toggle(item);

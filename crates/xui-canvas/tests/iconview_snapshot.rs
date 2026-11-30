@@ -255,3 +255,91 @@ fn icon_view_snapshots_every_size_light_and_dark() {
     check(IconSize::Medium, "medium");
     check(IconSize::Large, "large");
 }
+
+/// Renders a multi-select view mid rubber band: pressed on the empty space
+/// below the tiles and dragged up across the second row's last two tiles.
+fn shoot_marquee(theme: Theme) -> Image {
+    use xui_core::message::{Modifiers, MouseButton};
+    let view: Handle<IconView<()>> = Handle::new();
+    let view_for_build = view.clone();
+    render_with(
+        Snapshot::new(Dip(700.0), Dip(260.0))
+            .theme(theme)
+            .title("iconview marquee"),
+        move |ui| {
+            let built = icon_view_with(Model)
+                .bind(&view_for_build)
+                .then(|view| view.multi_select(true));
+            ui.root(column().child(built.fill(1)))?;
+            Ok(Demo)
+        },
+        move |stage| {
+            if let Some(view) = view.try_get() {
+                stage.ui().focus(view.id());
+                stage.inject(Event::SetFocus);
+            }
+            stage.inject(Event::MouseDown {
+                x: MARQUEE.2,
+                y: MARQUEE.3,
+                button: MouseButton::Left,
+                modifiers: Modifiers::NONE,
+            });
+            stage.inject(Event::MouseMove {
+                x: MARQUEE.0,
+                y: MARQUEE.1,
+                modifiers: Modifiers::NONE,
+            });
+        },
+    )
+    .expect("a snapshot")
+}
+
+/// The band's corners `(left, top, right, bottom)`: from (650, 240), below the
+/// tiles, up to (300, 100), inside the second row.
+const MARQUEE: (i32, i32, i32, i32) = (300, 100, 650, 240);
+
+#[test]
+fn icon_view_snapshots_the_rubber_band_light_and_dark() {
+    let light = shoot_marquee(Theme::light());
+    let dark = shoot_marquee(Theme::dark());
+    save("iconview-marquee-light.png", &light);
+    save("iconview-marquee-dark.png", &dark);
+
+    let (left, top, right, bottom) = MARQUEE;
+    for (image, theme) in [(&light, Theme::light()), (&dark, Theme::dark())] {
+        let background = image.pixel(690, 250).expect("background pixel");
+        let accent = [theme.accent.r, theme.accent.g, theme.accent.b, 255];
+        // The border is the accent itself.
+        assert_eq!(
+            image.pixel(left as u32, 200),
+            Some(accent),
+            "the band's left edge ({theme:?})"
+        );
+        assert_eq!(
+            image.pixel(500, (bottom - 1) as u32),
+            Some(accent),
+            "the band's bottom edge ({theme:?})"
+        );
+        // Inside, over empty space, the accent tints the background without
+        // hiding it.
+        let inside = image.pixel(500, 200).expect("inside pixel");
+        assert_ne!(inside, background, "the band fills ({theme:?})");
+        assert_ne!(inside, accent, "the fill is translucent ({theme:?})");
+        // Outside the band the background is untouched.
+        assert_eq!(
+            image.pixel((left - 10) as u32, 200),
+            Some(background),
+            "nothing outside the band ({theme:?})"
+        );
+        assert!(top > 0 && right < 700);
+        // The tiles under the band (items 4 and 5) are selected.
+        assert!(
+            has_color(image, (214 + 70, 70 + 20, 120, 20), theme.accent),
+            "item 4 is selected ({theme:?})"
+        );
+    }
+    assert!(
+        differing(&light, &dark) > 500,
+        "light and dark differ (marquee)"
+    );
+}

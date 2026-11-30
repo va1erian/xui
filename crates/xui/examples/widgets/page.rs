@@ -168,9 +168,19 @@ fn colors() -> Layout<Msg> {
             .color(Color::hex(0x87_64_B8))
             .on_change(Msg::Panel)
             .height(252),
-        icon_view(&["Documents", "Pictures", "Music", "Videos"])
-            .on_select(Msg::Icon)
-            .fill(1),
+        // Multi-select, so the rubber band, Ctrl+A and dragging a selection
+        // can be tried here.
+        icon_view(&[
+            "Documents",
+            "Pictures",
+            "Music",
+            "Videos",
+            "Downloads",
+            "Projects",
+        ])
+        .then(|view| view.multi_select(true))
+        .on_select(Msg::Icon)
+        .fill(1),
     ))
 }
 

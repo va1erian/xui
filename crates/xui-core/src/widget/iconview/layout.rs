@@ -135,6 +135,61 @@ pub(crate) fn visible_range(
     start.min(end)..end
 }
 
+/// The strides `[first, last)` whose cells of `size` px every `stride` px
+/// intersect `[low, high)`.
+fn span(low: i64, high: i64, size: i64, stride: i64) -> (i64, i64) {
+    let first = if low < size {
+        0
+    } else {
+        (low - size) / stride + 1
+    };
+    let last = if high <= 0 {
+        0
+    } else {
+        (high - 1) / stride + 1
+    };
+    (first, last)
+}
+
+/// Every tile whose rectangle intersects `rect` (content coordinates),
+/// ascending. A rectangle that touches only gaps, or is empty, hits nothing.
+pub(crate) fn items_in(
+    rect: Rect,
+    columns: usize,
+    metrics: Metrics,
+    len: usize,
+) -> impl Iterator<Item = usize> {
+    let columns = columns.max(1) as i64;
+    let empty = rect.is_empty() || metrics.width <= 0 || metrics.height <= 0 || len == 0;
+    let (rows, cols) = if empty {
+        ((0, 0), (0, 0))
+    } else {
+        let row_total = i64::try_from(row_count(len, columns as usize)).unwrap_or(i64::MAX);
+        let (top, bottom) = span(
+            rect.top as i64,
+            rect.bottom as i64,
+            metrics.height as i64,
+            metrics.stride_y().max(1) as i64,
+        );
+        let (left, right) = span(
+            rect.left as i64,
+            rect.right as i64,
+            metrics.width as i64,
+            metrics.stride_x().max(1) as i64,
+        );
+        (
+            (top.clamp(0, row_total), bottom.clamp(0, row_total)),
+            (left.clamp(0, columns), right.clamp(0, columns)),
+        )
+    };
+    (rows.0..rows.1).flat_map(move |row| {
+        (cols.0..cols.1).filter_map(move |col| {
+            let index = usize::try_from(row.saturating_mul(columns).saturating_add(col)).ok()?;
+            (index < len).then_some(index)
+        })
+    })
+}
+
 /// Moves `current` one step in `direction` over `len` tiles laid out at
 /// `columns` per row, without wrapping: a move off an edge stays put.
 pub(crate) fn navigate(len: usize, columns: usize, current: usize, direction: Direction) -> usize {

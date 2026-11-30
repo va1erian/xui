@@ -109,6 +109,7 @@ impl<M: 'static> ListView<M> {
         state.hover = None;
         state.offset = 0;
         state.reveal = None;
+        state.pending = None;
         drop(state);
         bar::layout(self.control.ui(), self.control.id(), &self.bar, &self.state);
         self.control.invalidate();
@@ -164,6 +165,14 @@ impl<M: 'static> ListView<M> {
         state.focused = focused;
         state.anchor = focused;
         drop(state);
+        self.control.invalidate();
+    }
+
+    /// Selects every row without raising an event, as Ctrl+A does. A list in
+    /// [`SelectionMode::Single`](crate::widget::SelectionMode::Single) keeps its
+    /// selection.
+    pub fn select_all(&self) {
+        self.state.borrow_mut().select_all();
         self.control.invalidate();
     }
 

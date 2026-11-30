@@ -157,6 +157,13 @@ impl<M: 'static> IconView<M> {
         self.control.invalidate();
     }
 
+    /// Selects every item without raising an event, as Ctrl+A does. A view in
+    /// [`SelectionMode::Single`] keeps its selection.
+    pub fn select_all(&self) {
+        self.state.borrow_mut().select_all();
+        self.control.invalidate();
+    }
+
     /// Scrolls `index` into view.
     pub fn ensure_visible(&self, index: usize) {
         let bounds = self.control.bounds();

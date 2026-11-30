@@ -17,6 +17,7 @@ use crate::app::Ui;
 use crate::backend::{Cursor, Event, WidgetId};
 use crate::geometry::Point;
 use crate::message::{Key, Modifiers, MouseButton};
+use crate::widget::press::{self, PendingCollapse};
 use crate::widget::scrollbar::ScrollBar;
 
 /// Builds the event closure a [`ListView`](super::ListView) registers.
@@ -35,6 +36,20 @@ pub(crate) fn mapper<M: 'static>(
         }
         // In design mode the editor handles input, not the widget.
         if (ui.is_design_mode() && event.is_input()) || !state.borrow().enabled {
+            // A list disabled mid-press still lets go of the pointer.
+            if let Event::MouseUp {
+                button: MouseButton::Left,
+                ..
+            } = event
+            {
+                {
+                    let mut state = state.borrow_mut();
+                    state.pending = None;
+                    resize::finish(&mut state);
+                }
+                ui.release_capture();
+                ui.set_cursor(id, Cursor::Default);
+            }
             return None;
         }
         handle(&ui, id, &state, &mappers, &bar, event)
@@ -114,14 +129,37 @@ fn handle<M: 'static>(
                         .and_then(|context| context(row, Point::new(x, y)))
                 }
                 MouseButton::Left => {
-                    {
+                    // A plain press inside a multi-selection only moves the
+                    // focus; the collapse waits for a release without a drag.
+                    let deferred = {
                         let mut state = state.borrow_mut();
-                        apply_click(&mut state, row, modifiers);
+                        let at = Point::new(x, y);
+                        let pending = PendingCollapse::for_press(
+                            state.mode,
+                            &state.selected,
+                            row,
+                            modifiers,
+                            at,
+                        );
+                        match pending {
+                            Some(_) => state.focused = Some(row),
+                            None => apply_click(&mut state, row, modifiers),
+                        }
+                        state.pending = pending;
                         let visible = visible_rows(ui, id, header, dpi);
                         state.ensure_visible(row, visible);
-                    }
+                        pending.is_some()
+                    };
                     ui.invalidate(id);
                     ui.invalidate(bar.id());
+                    if deferred {
+                        ui.set_capture(id);
+                        // The set is unchanged, but `on_select` reports the
+                        // focused row, which moved.
+                        if mappers.selection.borrow().is_some() {
+                            return None;
+                        }
+                    }
                     selection_message(mappers, state)
                 }
                 _ => None,
@@ -132,12 +170,26 @@ fn handle<M: 'static>(
             ..
         }
         | Event::CaptureChanged => {
-            let finished = {
+            let (finished, collapsed) = {
                 let mut state = state.borrow_mut();
-                resize::finish(&mut state)
+                // Losing the capture means a drag-and-drop took over, so only
+                // a real release collapses a deferred press.
+                let collapsed = match (event, state.pending.take()) {
+                    (Event::MouseUp { .. }, Some(press)) if press.item < state.len() => {
+                        state.set_single(press.item);
+                        true
+                    }
+                    _ => false,
+                };
+                (resize::finish(&mut state), collapsed)
             };
+            // No state is borrowed: releasing may deliver `CaptureChanged` at once.
             ui.release_capture();
             ui.set_cursor(id, Cursor::Default);
+            if collapsed {
+                ui.invalidate(id);
+                return selection_message(mappers, state);
+            }
             finished.and_then(|(column, width)| {
                 mappers
                     .resize
@@ -191,6 +243,13 @@ fn handle<M: 'static>(
         Event::MouseMove { x, y, .. } => {
             let dragging = {
                 let mut state = state.borrow_mut();
+                let at = Point::new(*x, *y);
+                if state
+                    .pending
+                    .is_some_and(|press| press::dragged(press.at, at, dpi))
+                {
+                    state.pending = None;
+                }
                 resize::drag(&mut state, *x, dpi).is_some()
             };
             if dragging {
@@ -337,12 +396,7 @@ fn handle_key<M: 'static>(
                 (current + visible).min(len - 1),
                 modifiers.shift,
             ),
-            Key::A if modifiers.ctrl && state.mode != SelectionMode::Single => {
-                state.selected = (0..len).collect();
-                // The anchor follows the focus so Shift+arrow extends from it.
-                let focus = *state.focused.get_or_insert(0);
-                state.anchor = Some(focus);
-            }
+            Key::A if modifiers.ctrl && state.mode != SelectionMode::Single => state.select_all(),
             Key::SPACE if state.mode == SelectionMode::Multi => {
                 let row = state.focused?;
                 state.toggle(row);

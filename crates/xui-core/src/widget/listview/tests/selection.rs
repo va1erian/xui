@@ -203,3 +203,106 @@ fn ctrl_a_selects_every_row_in_multi_mode_only() {
     assert_eq!(single.selection().len(), 1);
     runtime.deliver(WidgetId::NONE, &Event::Wake);
 }
+
+fn up(x: i32, y: i32) -> Event {
+    Event::MouseUp {
+        x,
+        y,
+        button: MouseButton::Left,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+fn moved(x: i32, y: i32) -> Event {
+    Event::MouseMove {
+        x,
+        y,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+#[test]
+fn a_press_inside_a_multi_selection_collapses_only_on_a_clean_release() {
+    let (backend, core, ui) = setup();
+    let log = log();
+    let list = ListView::new(&ui, Rect::new(0, 0, 200, 200), &["a", "b", "c", "d"])
+        .unwrap()
+        .selection_mode(SelectionMode::Multi)
+        .on_selection(|rows| Some(rows.len() as u32));
+    let runtime = Runtime::primary(core, TestApp(Rc::clone(&log)));
+
+    list.set_selection(&[0, 2, 3]);
+    runtime.deliver(list.id(), &down(5, row_y(2)));
+    assert_eq!(list.selection(), vec![0, 2, 3], "kept until the release");
+    assert_eq!(list.focused(), Some(2));
+    assert_eq!(backend.captured(), Some(list.id()));
+    runtime.deliver(list.id(), &up(5, row_y(2)));
+    assert_eq!(list.selection(), vec![2]);
+    assert_eq!(backend.captured(), None);
+    runtime.deliver(WidgetId::NONE, &Event::Wake);
+    assert_eq!(*log.borrow(), vec![1], "only the release raised a message");
+
+    // A drag past the drag distance, or a lost capture, keeps the set.
+    for drag in [moved(5, row_y(2) + 20), Event::CaptureChanged] {
+        list.set_selection(&[0, 2, 3]);
+        runtime.deliver(list.id(), &down(5, row_y(2)));
+        runtime.deliver(list.id(), &drag);
+        runtime.deliver(list.id(), &up(5, row_y(2)));
+        assert_eq!(list.selection(), vec![0, 2, 3], "after {drag:?}");
+    }
+}
+
+#[test]
+fn select_all_selects_every_row_outside_single_mode() {
+    let (_backend, _core, ui) = setup();
+    let items = ["a", "b", "c"];
+    let multi = ListView::new(&ui, Rect::new(0, 0, 200, 200), &items)
+        .unwrap()
+        .selection_mode(SelectionMode::Range);
+    let single = ListView::new(&ui, Rect::new(0, 0, 200, 200), &items).unwrap();
+
+    multi.select(Some(1));
+    multi.select_all();
+    assert_eq!(multi.selection(), vec![0, 1, 2]);
+    assert_eq!(multi.focused(), Some(1));
+    single.select_all();
+    assert_eq!(single.selection(), vec![0]);
+}
+
+#[test]
+fn a_list_disabled_mid_press_still_lets_go_of_the_pointer() {
+    let (backend, core, ui) = setup();
+    let list = ListView::new(&ui, Rect::new(0, 0, 200, 200), &["a", "b", "c"])
+        .unwrap()
+        .selection_mode(SelectionMode::Multi);
+    let runtime = Runtime::primary(core, TestApp(log()));
+
+    list.set_selection(&[0, 1]);
+    runtime.deliver(list.id(), &down(5, row_y(1)));
+    assert_eq!(backend.captured(), Some(list.id()));
+    list.set_enabled(false);
+    runtime.deliver(list.id(), &up(5, row_y(1)));
+    assert_eq!(backend.captured(), None);
+    assert_eq!(
+        list.selection(),
+        vec![0, 1],
+        "a disabled list does not collapse"
+    );
+}
+
+#[test]
+fn a_deferred_press_still_reports_the_focused_row_to_on_select() {
+    let (_backend, core, ui) = setup();
+    let log = log();
+    let list = ListView::new(&ui, Rect::new(0, 0, 200, 200), &["a", "b", "c"])
+        .unwrap()
+        .selection_mode(SelectionMode::Multi)
+        .on_select(|row| Some(row as u32));
+    let runtime = Runtime::primary(core, TestApp(Rc::clone(&log)));
+
+    list.set_selection(&[0, 2]);
+    runtime.deliver(list.id(), &down(5, row_y(2)));
+    runtime.deliver(WidgetId::NONE, &Event::Wake);
+    assert_eq!(list.selection(), vec![0, 2]);
+    assert_eq!(*log.borrow(), vec![2]);
+}
