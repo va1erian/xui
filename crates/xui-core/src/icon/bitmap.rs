@@ -8,8 +8,13 @@
 //! images. A handle can be made before its pixels exist and filled later from
 //! any thread ([`BitmapIcon::set_images`]), so an app decodes on a worker and
 //! builds its menus at once; an empty handle draws nothing. Each fill bumps
-//! [`bitmap_revision`], which a backend compares to repaint what drew the
-//! handle while it was empty.
+//! [`bitmap_revision`]. xui's own backends do not watch it: an app that fills
+//! a handle after it was first painted invalidates what shows it (a menu
+//! popup paints anew whenever it opens), or runs on a backend that compares
+//! the revision and repaints (LazyOS's does).
+//!
+//! A handle lives until [`BitmapIcon::release`]: make one per picture (an
+//! icon theme's name, say), not one per repaint.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -50,7 +55,7 @@ fn slots() -> MutexGuard<'static, HashMap<u64, Slot>> {
 /// use xui_core::icon::{BitmapIcon, IconRef};
 /// use xui_core::image::Image;
 ///
-/// let icon = BitmapIcon::new(); // draws nothing yet
+/// let icon = BitmapIcon::empty(); // draws nothing yet
 /// let reference = IconRef::from(icon);
 /// // ...later, from a worker thread, once the PNG is decoded:
 /// let pixels = Image::from_rgba(16, 16, vec![0xFF; 16 * 16 * 4]).unwrap();
@@ -61,15 +66,9 @@ fn slots() -> MutexGuard<'static, HashMap<u64, Slot>> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct BitmapIcon(u64);
 
-impl Default for BitmapIcon {
-    fn default() -> BitmapIcon {
-        BitmapIcon::new()
-    }
-}
-
 impl BitmapIcon {
     /// An empty handle: it draws nothing until [`BitmapIcon::set_images`].
-    pub fn new() -> BitmapIcon {
+    pub fn empty() -> BitmapIcon {
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         slots().insert(id, Slot::default());
         BitmapIcon(id)
@@ -77,7 +76,7 @@ impl BitmapIcon {
 
     /// A handle holding `images` from the start.
     pub fn from_images(images: impl IntoIterator<Item = Image>) -> BitmapIcon {
-        let icon = BitmapIcon::new();
+        let icon = BitmapIcon::empty();
         icon.set_images(images);
         icon
     }
@@ -124,7 +123,7 @@ impl BitmapIcon {
 
 /// Changes whenever a [`BitmapIcon`] gets, changes or loses its pictures.
 ///
-/// A backend remembers the value it last painted with and repaints its
+/// A backend may remember the value it last painted with and repaint its
 /// windows when it moves, so an icon filled after the first frame shows.
 pub fn bitmap_revision() -> u64 {
     REVISION.load(Ordering::Acquire)

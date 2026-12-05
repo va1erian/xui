@@ -27,7 +27,7 @@ fn solid(side: u32) -> Image {
 /// 1, the bitmap disabled on row 2 and an empty handle on row 3.
 fn shot(theme: Theme, dpi: u32, icon: BitmapIcon) -> Image {
     let scale = move |dip: i32| dip * dpi as i32 / 96;
-    let empty = BitmapIcon::new();
+    let empty = BitmapIcon::empty();
     render(
         Snapshot::new(Dip(240.0), Dip(150.0)).theme(theme).dpi(dpi),
         move |ui| {

@@ -85,7 +85,8 @@ pub fn draw_icon(
 }
 
 /// Draws `icon` like [`draw_icon`]; a disabled (`!enabled`) bitmap is faded,
-/// since only an outline takes the caller's disabled colour.
+/// since only an outline takes the caller's disabled colour. Menus and
+/// toolbars draw through it.
 pub(crate) fn draw_icon_state(
     canvas: &mut dyn Canvas,
     icon: IconRef,

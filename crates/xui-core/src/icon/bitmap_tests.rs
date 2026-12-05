@@ -14,7 +14,7 @@ fn drawn(icon: BitmapIcon, rect: Rect, faded: bool) -> Vec<DrawOp> {
 
 #[test]
 fn an_empty_handle_draws_nothing_until_filled() {
-    let icon = BitmapIcon::new();
+    let icon = BitmapIcon::empty();
     assert!(!icon.is_ready());
     assert!(drawn(icon, Rect::new(0, 0, 16, 16), false).is_empty());
     let before = bitmap_revision();
@@ -78,7 +78,7 @@ fn an_empty_list_clears_the_picture() {
 
 #[test]
 fn handles_fill_from_another_thread() {
-    let icon = BitmapIcon::new();
+    let icon = BitmapIcon::empty();
     std::thread::spawn(move || icon.set_images([square(16, 255)]))
         .join()
         .expect("worker");

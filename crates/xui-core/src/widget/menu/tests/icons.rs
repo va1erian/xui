@@ -166,7 +166,7 @@ fn a_bitmap_icon_draws_its_picture_in_the_icon_column_faded_when_disabled() {
 fn an_empty_bitmap_icon_keeps_the_column_and_draws_nothing() {
     use crate::icon::BitmapIcon;
     let (backend, _core, ui) = setup();
-    let icon = BitmapIcon::new();
+    let icon = BitmapIcon::empty();
     let menu = Menu::context(&ui).build(|m| {
         m.item(MenuId::new(1), "Save").icon(icon);
     });

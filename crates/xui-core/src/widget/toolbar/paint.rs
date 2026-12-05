@@ -6,7 +6,7 @@ use std::cell::Cell;
 
 use crate::backend::Canvas;
 use crate::geometry::Rect;
-use crate::icon::draw_icon;
+use crate::icon::draw_icon_state;
 use crate::theme::Theme;
 use crate::units::Dip;
 
@@ -88,7 +88,7 @@ pub(super) fn paint(canvas: &mut dyn Canvas, state: &State, selected: &Cell<bool
         }
         let (icon_rect, text_rect) = content_rects(rect, item.icon.is_some(), &item.label, dpi);
         if let Some(icon) = item.icon {
-            draw_icon(canvas, icon, icon_rect, color, dpi);
+            draw_icon_state(canvas, icon, icon_rect, color, dpi, state.enabled.get());
         }
         if let Some(label) = &item.label {
             canvas.draw_text(label, text_rect, &style);
