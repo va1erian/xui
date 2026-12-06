@@ -391,3 +391,32 @@ fn a_checked_item_keeps_its_selection_fill_and_still_shows_the_hover() {
         "a plain item under the cursor keeps the plain hover"
     );
 }
+
+#[test]
+fn a_disabled_toolbar_fades_its_bitmap_icons() {
+    use crate::backend::headless::DrawOp;
+    use crate::icon::BitmapIcon;
+    use crate::image::Image;
+
+    let (backend, _core, ui) = setup();
+    let pixels = Image::from_rgba(16, 16, [9, 9, 9, 200].repeat(256)).expect("image");
+    let icon = BitmapIcon::from_images([pixels]);
+    let toolbar = Toolbar::empty(&ui, Rect::new(0, 0, 120, 28))
+        .unwrap()
+        .item(icon, "Save");
+    let alpha = |backend: &HeadlessBackend| {
+        backend.render(toolbar.id());
+        backend
+            .ops(toolbar.id())
+            .iter()
+            .find_map(|op| match op {
+                DrawOp::Image(_, image) => image.pixel(8, 8).map(|p| p[3]),
+                _ => None,
+            })
+            .expect("the icon is drawn")
+    };
+    assert_eq!(alpha(&backend), 200);
+    toolbar.set_enabled(false);
+    assert_eq!(alpha(&backend), 100, "faded like its disabled outline");
+    icon.release();
+}

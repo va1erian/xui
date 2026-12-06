@@ -112,3 +112,69 @@ fn an_icon_without_an_entry_is_ignored_and_bar_menus_paint() {
     backend.render(popup);
     assert!(icon_strokes(&backend.ops(popup)) > 0);
 }
+
+fn images(ops: &[DrawOp]) -> Vec<(Rect, crate::image::Image)> {
+    ops.iter()
+        .filter_map(|op| match op {
+            DrawOp::Image(rect, image) => Some((*rect, image.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_bitmap_icon_draws_its_picture_in_the_icon_column_faded_when_disabled() {
+    use crate::icon::BitmapIcon;
+    use crate::image::Image;
+    let (backend, _core, ui) = setup();
+    let side = layout::ICON.to_px(ui.dpi()).value();
+    let picture = |side: i32| {
+        let pixel = [200, 100, 50, 240];
+        Image::from_rgba(
+            side as u32,
+            side as u32,
+            pixel.repeat((side * side) as usize),
+        )
+        .expect("image")
+    };
+    let icon = BitmapIcon::from_images([picture(side), picture(side * 2)]);
+    let menu = Menu::context(&ui).build(|m| {
+        m.item(MenuId::new(1), "Save").icon(icon);
+        m.item(MenuId::new(2), "Copy").icon(icon);
+    });
+    menu.set_enabled(MenuId::new(2), false);
+    let ops = ops_of(&menu, &backend);
+    let drawn = images(&ops);
+    assert_eq!(drawn.len(), 2, "one picture per entry: {ops:?}");
+    let mark = layout::MARK.to_px(ui.dpi()).value();
+    for (rect, image) in &drawn {
+        assert_eq!((rect.width(), rect.height()), (side, side));
+        assert_eq!(image.width() as i32, side, "the size drawn at, not scaled");
+        assert_eq!(rect.left, (mark - side) / 2, "centred in the icon column");
+    }
+    assert_eq!(drawn[0].1.pixel(0, 0), Some([200, 100, 50, 240]));
+    assert_eq!(
+        drawn[1].1.pixel(0, 0),
+        Some([200, 100, 50, 120]),
+        "disabled fades"
+    );
+    assert_eq!(text_left(&ops, "Save"), mark);
+    icon.release();
+}
+
+#[test]
+fn an_empty_bitmap_icon_keeps_the_column_and_draws_nothing() {
+    use crate::icon::BitmapIcon;
+    let (backend, _core, ui) = setup();
+    let icon = BitmapIcon::empty();
+    let menu = Menu::context(&ui).build(|m| {
+        m.item(MenuId::new(1), "Save").icon(icon);
+    });
+    let ops = ops_of(&menu, &backend);
+    assert!(images(&ops).is_empty());
+    assert_eq!(
+        text_left(&ops, "Save"),
+        layout::MARK.to_px(ui.dpi()).value()
+    );
+    icon.release();
+}

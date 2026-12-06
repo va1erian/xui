@@ -1,7 +1,8 @@
 #![forbid(unsafe_code)]
 
 //! The public icon API: one drawing entry point over the generated
-//! [`Lucide`] set and the legacy [`Icon`]/[`Glyph`] vocabularies.
+//! [`Lucide`] set, the legacy [`Icon`]/[`Glyph`] vocabularies and full-colour
+//! [`BitmapIcon`]s (an icon theme's pictures).
 //!
 //! An app names an icon with [`Lucide`] — a generated enum with one variant per
 //! vendored SVG — and either hands it to a widget (`Button::icon`,
@@ -23,18 +24,24 @@ use crate::geometry::Rect;
 use crate::widget::{Glyph, Icon};
 
 pub use crate::widget::Lucide;
+pub use bitmap::{BitmapIcon, bitmap_revision};
+
+mod bitmap;
 
 /// A reference to any icon xui can draw.
 ///
 /// It is the common currency of the icon-taking widget builders: a [`Lucide`]
-/// outline, one of the legacy [`Icon`] shapes (which resolve to Lucide data) or
-/// a built-in [`Glyph`] (some of which are filled or draw a short text run).
+/// outline, one of the legacy [`Icon`] shapes (which resolve to Lucide data), a
+/// built-in [`Glyph`] (some of which are filled or draw a short text run) or a
+/// [`BitmapIcon`], a picture drawn in its own colours.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum IconRef {
     /// A generated Lucide outline.
     Lucide(Lucide),
     /// A built-in glyph from the older vocabulary.
     Glyph(Glyph),
+    /// A registered full-colour picture; it ignores the drawing colour.
+    Bitmap(BitmapIcon),
 }
 
 impl From<Lucide> for IconRef {
@@ -49,6 +56,12 @@ impl From<Icon> for IconRef {
     }
 }
 
+impl From<BitmapIcon> for IconRef {
+    fn from(icon: BitmapIcon) -> IconRef {
+        IconRef::Bitmap(icon)
+    }
+}
+
 impl From<Glyph> for IconRef {
     fn from(glyph: Glyph) -> IconRef {
         IconRef::Glyph(glyph)
@@ -58,8 +71,9 @@ impl From<Glyph> for IconRef {
 /// Draws `icon` centred in `rect` in `color`, scaled for a `dpi`.
 ///
 /// A Lucide outline (and the legacy [`Icon`] shapes) fills `rect`'s smaller
-/// side; a [`Glyph`] keeps its own design size. Nothing is drawn when `rect` is
-/// too small to show an outline.
+/// side; a [`Glyph`] keeps its own design size; a [`BitmapIcon`] is as large
+/// as fits with its aspect kept, in its own colours. Nothing is drawn when
+/// `rect` is too small to show an outline or a bitmap has no pictures yet.
 pub fn draw_icon(
     canvas: &mut dyn Canvas,
     icon: impl Into<IconRef>,
@@ -67,7 +81,21 @@ pub fn draw_icon(
     color: Color,
     dpi: u32,
 ) {
-    match icon.into() {
+    draw_icon_state(canvas, icon.into(), rect, color, dpi, true);
+}
+
+/// Draws `icon` like [`draw_icon`]; a disabled (`!enabled`) bitmap is faded,
+/// since only an outline takes the caller's disabled colour. Menus and
+/// toolbars draw through it.
+pub(crate) fn draw_icon_state(
+    canvas: &mut dyn Canvas,
+    icon: IconRef,
+    rect: Rect,
+    color: Color,
+    dpi: u32,
+    enabled: bool,
+) {
+    match icon {
         IconRef::Lucide(icon) => {
             let size = rect.width().min(rect.height());
             if size < 3 {
@@ -76,6 +104,7 @@ pub fn draw_icon(
             crate::widget::lucide::draw_lucide(canvas, icon, false, rect, size, color, dpi);
         }
         IconRef::Glyph(glyph) => crate::widget::draw_glyph(canvas, glyph, rect, color, dpi),
+        IconRef::Bitmap(icon) => bitmap::draw(canvas, icon, rect, !enabled),
     }
 }
 

@@ -8,7 +8,7 @@
 
 use crate::backend::{Canvas, TextStyle};
 use crate::geometry::{Point, Rect};
-use crate::icon::draw_icon;
+use crate::icon::draw_icon_state;
 use crate::theme::Theme;
 use crate::theme::look;
 use crate::widget::popup;
@@ -147,12 +147,13 @@ fn draw_icon_column(
     let side = layout::ICON.to_px(dpi).value().min(width).max(1);
     let left = rect.left + offset + (width - side) / 2;
     let top = rect.top + (rect.height() - side) / 2;
-    draw_icon(
+    draw_icon_state(
         canvas,
         icon,
         Rect::new(left, top, left + side, top + side),
         color,
         dpi,
+        node.enabled,
     );
 }
 

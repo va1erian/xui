@@ -29,7 +29,7 @@ mod tests;
 mod text;
 
 pub(crate) use canvas::DrawOp;
-use canvas::RecordingCanvas;
+pub(crate) use canvas::RecordingCanvas;
 /// A node the headless backend recorded.
 #[derive(Clone)]
 struct Node {
