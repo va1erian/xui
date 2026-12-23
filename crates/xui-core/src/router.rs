@@ -107,6 +107,11 @@ impl Router {
         }
     }
 
+    /// Whether `id` has a handler here.
+    pub(crate) fn knows(&self, id: WidgetId) -> bool {
+        self.handlers.borrow().contains_key(&id.raw())
+    }
+
     /// Whether any handler is registered.
     pub fn is_empty(&self) -> bool {
         self.handlers.borrow().is_empty()

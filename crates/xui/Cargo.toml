@@ -37,6 +37,10 @@ path = "examples/widgets/main.rs"
 required-features = ["canvas"]
 
 [[example]]
+name = "embed"
+required-features = ["canvas"]
+
+[[example]]
 name = "listview"
 required-features = ["canvas"]
 

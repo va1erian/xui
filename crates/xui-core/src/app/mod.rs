@@ -11,6 +11,7 @@
 //! a drain that runs while it is borrowed puts its message back.
 
 mod design;
+mod embed;
 mod launch;
 mod motion;
 mod proxy;
@@ -20,6 +21,7 @@ mod secondary;
 mod tests;
 mod ui;
 
+pub use embed::Embedded;
 pub use launch::{Launch, app};
 pub use proxy::Proxy;
 pub use runtime::run_app;
@@ -34,7 +36,7 @@ pub(crate) use runtime::Runtime;
 use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashSet, VecDeque};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use proxy::Inbox;
@@ -134,11 +136,30 @@ pub(crate) struct Core<M> {
     retained: RefCell<Vec<Box<dyn Any>>>,
     /// What is animating in the window, and the frames that move it.
     motion: motion::Driver,
+    /// The timers this app started and has not stopped.
+    timers: RefCell<Vec<TimerId>>,
+    /// The apps that live in this one's window (see [`Ui::embed`]).
+    guests: RefCell<Vec<Weak<dyn embed::Guest>>>,
+    /// Set for such an app: the node that stands for its window.
+    place: Option<embed::Place>,
 }
 
 impl<M> Core<M> {
     /// A core for `window`, driven by `backend`.
     pub(crate) fn new(backend: Rc<dyn Backend>, window: WindowId) -> Rc<Core<M>> {
+        Core::build(backend, window, None)
+    }
+
+    /// A core for an app that lives at `place` in the window of another.
+    fn guest(backend: Rc<dyn Backend>, window: WindowId, place: embed::Place) -> Rc<Core<M>> {
+        Core::build(backend, window, Some(place))
+    }
+
+    fn build(
+        backend: Rc<dyn Backend>,
+        window: WindowId,
+        place: Option<embed::Place>,
+    ) -> Rc<Core<M>> {
         Rc::new(Core {
             backend,
             window,
@@ -164,6 +185,9 @@ impl<M> Core<M> {
             result: RefCell::new(None),
             retained: RefCell::new(Vec::new()),
             motion: motion::Driver::new(),
+            timers: RefCell::new(Vec::new()),
+            guests: RefCell::new(Vec::new()),
+            place,
         })
     }
 
@@ -175,6 +199,16 @@ impl<M> Core<M> {
     /// The backend this core drives.
     pub(crate) fn backend(&self) -> Rc<dyn Backend> {
         Rc::clone(&self.backend)
+    }
+
+    /// The node that stands for the window of an embedded app.
+    pub(crate) fn place(&self) -> Option<&embed::Place> {
+        self.place.as_ref()
+    }
+
+    /// Whether this is an embedded app that has closed.
+    pub(crate) fn is_closed(&self) -> bool {
+        self.place.as_ref().is_some_and(embed::Place::is_closed)
     }
 
     /// The node event router.
@@ -195,7 +229,8 @@ impl<M> Core<M> {
     /// Shows `icon` on the window and remembers it for the windows it opens.
     /// `None` leaves the backend's default.
     pub(crate) fn set_icon(&self, icon: Option<WindowIcon>) {
-        if let Some(icon) = &icon {
+        // An embedded app has no window to show it on.
+        if let Some(icon) = icon.as_ref().filter(|_| self.place.is_none()) {
             self.backend.set_window_icon(self.window, icon);
         }
         *self.icon.borrow_mut() = icon;

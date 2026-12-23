@@ -20,6 +20,27 @@ impl<M: 'static> Tabs<M> {
         self.layouts.borrow_mut().push((panel, mounted));
         Ok(())
     }
+
+    /// Drops the layouts in the panels among `children`, returning the others.
+    pub(super) fn drop_layouts(&self, children: Vec<WidgetId>) -> Vec<WidgetId> {
+        let (gone, kept): (Vec<_>, Vec<_>) = self
+            .layouts
+            .take()
+            .into_iter()
+            .partition(|(panel, _)| children.contains(&panel.id()));
+        self.layouts.replace(kept);
+        let own: Vec<WidgetId> = gone.iter().map(|(panel, _)| panel.id()).collect();
+        // Out of the borrow: a widget may do anything as it drops. The
+        // widgets go before the panel they are in.
+        for (panel, mounted) in gone {
+            drop(mounted);
+            drop(panel);
+        }
+        children
+            .into_iter()
+            .filter(|id| !own.contains(id))
+            .collect()
+    }
 }
 
 impl<M: 'static> Placeable<M> for Tabs<M> {
