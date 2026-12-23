@@ -183,7 +183,10 @@ impl<A: App> Runtime<A> {
             )
         {
             let backend = self.core.backend();
-            self.core.router.pressed(target, |id| backend.parent(id));
+            self.core
+                .router
+                .presses()
+                .tell(target, |id| backend.parent(id));
         }
         self.core.router.dispatch(target, event)
     }

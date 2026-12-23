@@ -206,3 +206,21 @@ fn shares_of_any_size_fit_in_a_side() {
         assert_eq!(f.bounds(f.frame("a")).height(), 297);
     }
 }
+
+#[test]
+fn a_divider_moves_between_shares_of_any_size() {
+    for weight in [0.0, f32::MIN_POSITIVE, f32::MAX] {
+        let f = two_panels();
+        let mut state = f.area.state();
+        for panel in &mut state.panels {
+            panel.length = DockLength::Fill(weight);
+        }
+        f.area.restore(&state);
+        f.drag(f.gap("a"), (100, 299), (100, 349));
+        assert_eq!(f.bounds(f.frame("a")).height(), 347, "{weight}");
+        let state = f.area.state();
+        f.area.reset();
+        f.area.restore(&state);
+        assert_eq!(f.bounds(f.frame("a")).height(), 347, "{weight}");
+    }
+}

@@ -265,10 +265,13 @@ impl<M: 'static> Shared<M> {
 
     /// Whether `panel` is shown and floats.
     pub(super) fn floats(&self, panel: usize) -> bool {
-        self.at(panel).is_some_and(|at| {
-            let state = self.state.borrow();
-            state.panels[at].open && state.panels[at].floating
-        })
+        let floating = |at: usize| self.state.borrow().panels[at].floating;
+        self.is_open(panel) && self.at(panel).is_some_and(floating)
+    }
+
+    fn is_open(&self, panel: usize) -> bool {
+        let open = |at: usize| self.state.borrow().panels[at].open;
+        self.at(panel).is_some_and(open)
     }
 
     /// Brings `panel` above the other floating ones.
@@ -293,12 +296,21 @@ impl<M: 'static> Shared<M> {
         }
     }
 
+    /// Notes that something new lies over the floating panels, which come
+    /// back up when the layouts re-flow.
+    pub(super) fn covered(&self) {
+        self.raised.take();
+        self.ui.invalidate_layout();
+    }
+
     /// Raises the floating panels over everything docked, in their order.
     /// Those that are there already stay under a dialog that is open.
     pub(super) fn restack(&self) {
         let mut floating = self.stacking.borrow().clone();
         floating.retain(|panel| self.floats(*panel));
-        if self.raised.borrow().ends_with(&floating) {
+        let mut raised = self.raised.borrow().clone();
+        raised.retain(|panel| self.is_open(*panel));
+        if raised.ends_with(&floating) {
             return;
         }
         let panels = self.panels.borrow();

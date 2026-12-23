@@ -31,6 +31,39 @@ pub trait WidgetHost {
     fn deliver(&self, target: WidgetId, event: &Event) -> bool;
 }
 
+/// What to run when something happens to a node or to anything nested in it.
+#[derive(Default)]
+pub(crate) struct Watchers(RefCell<HashMap<u64, Rc<dyn Fn()>>>);
+
+impl Watchers {
+    /// Runs `f` whenever `id`, or anything nested in it, is told of.
+    pub(crate) fn watch(&self, id: WidgetId, f: impl Fn() + 'static) {
+        self.0.borrow_mut().insert(id.raw(), Rc::new(f));
+    }
+
+    /// Tells the watchers of `target` and of the nodes it is nested in, which
+    /// `parent` leads to.
+    pub(crate) fn tell(&self, target: WidgetId, parent: impl Fn(WidgetId) -> Option<WidgetId>) {
+        if self.is_empty() {
+            return;
+        }
+        for id in std::iter::successors(Some(target), |id| parent(*id)) {
+            let watcher = self.0.borrow().get(&id.raw()).cloned();
+            if let Some(watcher) = watcher {
+                watcher();
+            }
+        }
+    }
+
+    fn remove(&self, id: WidgetId) {
+        self.0.borrow_mut().remove(&id.raw());
+    }
+
+    fn is_empty(&self) -> bool {
+        self.0.borrow().is_empty()
+    }
+}
+
 /// The table of node event handlers for one window.
 ///
 /// A node usually has one handler, registered by the widget that owns it, but
@@ -42,8 +75,8 @@ pub trait WidgetHost {
 #[derive(Default)]
 pub struct Router {
     handlers: RefCell<HashMap<u64, Vec<(Token, Handler)>>>,
-    /// What to run when a node, or anything nested in it, is pressed.
-    presses: RefCell<HashMap<u64, Rc<dyn Fn()>>>,
+    presses: Watchers,
+    creations: Watchers,
     next_token: Cell<Token>,
 }
 
@@ -95,27 +128,20 @@ impl Router {
     /// Removes every handler for `id`, if any.
     pub fn unregister(&self, id: WidgetId) {
         self.handlers.borrow_mut().remove(&id.raw());
-        self.presses.borrow_mut().remove(&id.raw());
+        self.presses.remove(id);
+        self.creations.remove(id);
     }
 
-    /// Runs `f` before a press on `id` or on anything nested in it is
-    /// delivered, until `id` is unregistered.
-    pub(crate) fn watch_presses(&self, id: WidgetId, f: impl Fn() + 'static) {
-        self.presses.borrow_mut().insert(id.raw(), Rc::new(f));
+    /// The containers that are told of a press inside them, until they are
+    /// unregistered.
+    pub(crate) fn presses(&self) -> &Watchers {
+        &self.presses
     }
 
-    /// Tells the watchers of `target` and of the nodes it is nested in, which
-    /// `parent` leads to, that `target` is pressed.
-    pub(crate) fn pressed(&self, target: WidgetId, parent: impl Fn(WidgetId) -> Option<WidgetId>) {
-        if self.presses.borrow().is_empty() {
-            return;
-        }
-        for id in std::iter::successors(Some(target), |id| parent(*id)) {
-            let watcher = self.presses.borrow().get(&id.raw()).cloned();
-            if let Some(watcher) = watcher {
-                watcher();
-            }
-        }
+    /// The containers that are told of a node created inside them, until they
+    /// are unregistered.
+    pub(crate) fn creations(&self) -> &Watchers {
+        &self.creations
     }
 
     /// Offers `event` to every handler for `id`, returning whether any
@@ -132,7 +158,7 @@ impl Router {
 
     /// Whether no handler and no watcher is registered.
     pub fn is_empty(&self) -> bool {
-        self.handlers.borrow().is_empty() && self.presses.borrow().is_empty()
+        self.handlers.borrow().is_empty() && self.presses.is_empty() && self.creations.is_empty()
     }
 }
 
@@ -211,15 +237,17 @@ mod tests {
         let told = Rc::new(RefCell::new(Vec::new()));
         for (name, id) in [("root", root), ("middle", middle)] {
             let told = Rc::clone(&told);
-            router.watch_presses(id, move || told.borrow_mut().push(name));
+            router
+                .presses()
+                .watch(id, move || told.borrow_mut().push(name));
         }
 
-        router.pressed(leaf, parent);
+        router.presses().tell(leaf, parent);
         assert_eq!(*told.borrow(), ["middle", "root"]);
 
         told.borrow_mut().clear();
         router.unregister(middle);
-        router.pressed(leaf, parent);
+        router.presses().tell(leaf, parent);
         assert_eq!(*told.borrow(), ["root"]);
     }
 

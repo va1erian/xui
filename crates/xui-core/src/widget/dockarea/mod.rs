@@ -107,6 +107,8 @@ impl<M: 'static> DockArea<M> {
                 resize::edge_event(s, side, event)
             });
         }
+        let s = Rc::clone(&shared);
+        shared.ui.watch_creations(shared.id, move || s.covered());
         let mut nodes = Vec::from(edges);
         nodes.push(preview);
         Ok(DockArea {
@@ -150,8 +152,6 @@ impl<M: 'static> DockArea<M> {
         self.connect(index, &title, [&frame, &caption, &gap]);
         self.nodes.borrow_mut().extend([frame, caption, gap]);
         s.relayout(true);
-        // The new nodes lie over the panels raised before.
-        s.raised.take();
         s.restack();
         Ok(())
     }
@@ -292,6 +292,8 @@ impl<M: 'static> DockArea<M> {
     fn bring_to_front(&self, key: &str) {
         let panels = self.shared.panels.borrow();
         if let Some(panel) = panels.iter().position(|panel| panel.key == key) {
+            // The app asks for it, whatever lies over the panels now.
+            self.shared.raised.take();
             self.shared.bring_to_front(panel);
         }
     }

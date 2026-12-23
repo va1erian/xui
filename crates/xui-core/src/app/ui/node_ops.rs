@@ -18,15 +18,25 @@ impl<M: 'static> Ui<M> {
     /// Creates a node from `spec`, parented to the container this handle is
     /// scoped to, or to the window.
     pub fn create_node(&self, spec: &NodeSpec) -> Result<WidgetId> {
-        let parent = self
-            .parent
-            .map_or(ParentRef::Window(self.core.window()), ParentRef::Widget);
-        self.core.backend().create(parent, spec)
+        match self.parent {
+            Some(parent) => self.create_child(parent, spec),
+            None => {
+                let window = ParentRef::Window(self.core.window());
+                self.core.backend().create(window, spec)
+            }
+        }
     }
 
     /// Creates a node inside the container `parent`.
     pub fn create_child(&self, parent: WidgetId, spec: &NodeSpec) -> Result<WidgetId> {
-        self.core.backend().create(ParentRef::Widget(parent), spec)
+        let backend = self.core.backend();
+        let id = backend.create(ParentRef::Widget(parent), spec)?;
+        // A popup belongs over everything.
+        if !spec.popup {
+            let creations = self.core.router().creations();
+            creations.tell(parent, |id| backend.parent(id));
+        }
+        Ok(id)
     }
 
     /// Destroys a node and every node inside it, and forgets its event mapper.

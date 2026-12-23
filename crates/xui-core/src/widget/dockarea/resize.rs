@@ -283,9 +283,16 @@ fn set_lengths<M: 'static>(s: &Shared<M>, at: usize, mut lengths: Vec<(usize, i3
         let filling = lengths
             .iter()
             .filter_map(|&(panel, length)| Some((weight(&state, panel)?, f64::from(length))));
-        let (weights, pixels) = filling.fold((0.0, 0.0), |(w, p), (weight, length)| {
-            (w + weight, p + length)
-        });
+        let (count, weights, pixels) = filling
+            .fold((0.0, 0.0, 0.0), |(count, w, p), (weight, length)| {
+                (count + 1.0, w + weight, p + length)
+            });
+        // Weights that are next to nothing, or endless, cannot be divided.
+        let weights = if (1.0e-3..=1.0e6).contains(&weights) {
+            weights
+        } else {
+            count
+        };
         for (panel, length) in lengths {
             state.panels[panel].length = if weight(&state, panel).is_some() {
                 DockLength::Fill((f64::from(length) * weights / f64::max(pixels, 1.0)) as f32)

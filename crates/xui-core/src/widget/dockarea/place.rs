@@ -35,6 +35,7 @@ impl<M: 'static> Placeable<M> for DockArea<M> {
 
     fn placed(&self, _ui: &Ui<M>, _rect: Rect) {
         self.shared.relayout(true);
+        self.shared.restack();
     }
 }
 

@@ -24,6 +24,7 @@ enum Msg {
 #[derive(Clone, Default)]
 struct Window {
     dock: Handle<DockArea<Msg>>,
+    center: Handle<Panel<Msg>>,
     buttons: [Handle<Button<Msg>>; 3],
     log: Rc<RefCell<Vec<Msg>>>,
 }
@@ -45,7 +46,9 @@ impl Window {
                 .child(button(name).on_click(Msg::Pressed(name)).bind(handle))
         };
         let [tools, colors, layers] = &self.buttons;
-        let area = dock_area(column().padding(8).child(label("The middle")))
+        let middle = column().padding(8).child(label("The middle"));
+        let middle = panel(middle).bind(&self.center);
+        let area = dock_area(column().child(middle.fill(1)))
             .panel(dock_panel("tools", "Tools", content("tools", tools)).size(120, 160))
             .panel(
                 dock_panel("colors", "Colors", content("colors", colors))
@@ -295,14 +298,38 @@ fn a_panel_dropped_back_where_it_was_is_not_a_change() {
 
 #[test]
 fn a_change_the_app_makes_leaves_an_open_dialog_on_top() {
+    for closed in ["layers", "colors"] {
+        run(move |stage, window| {
+            let dock = window.dock.get();
+            dock.float("tools", [Dip(230.0), Dip(130.0), Dip(140.0), Dip(140.0)]);
+            dock.float("colors", [Dip(10.0), Dip(10.0), Dip(140.0), Dip(100.0)]);
+            let button = window.button(stage, 0);
+            let dialog = Dialog::confirm(stage.ui(), "Title", "Message").expect("a dialog");
+            dialog.open();
+            dock.set_open(closed, false);
+            click(stage, button);
+            assert!(!window.take_log().contains(&Msg::Pressed("tools")));
+        });
+    }
+}
+
+#[test]
+fn content_created_later_goes_under_the_panels_that_float() {
     run(|stage, window| {
         let dock = window.dock.get();
-        dock.float("tools", [Dip(230.0), Dip(130.0), Dip(140.0), Dip(140.0)]);
-        let button = window.button(stage, 0);
-        let dialog = Dialog::confirm(stage.ui(), "Title", "Message").expect("a dialog");
-        dialog.open();
-        dock.set_open("layers", false);
-        click(stage, button);
-        assert!(!window.take_log().contains(&Msg::Pressed("tools")));
+        dock.float("tools", [Dip(200.0), Dip(100.0), Dip(140.0), Dip(120.0)]);
+        let page = Handle::<Panel<Msg>>::new();
+        let center = column().child(panel(column()).bind(&page).fill(1));
+        window.center.get().set_layout(center).expect("a page");
+        let document = button("Document").on_click(Msg::Pressed("document"));
+        let document = column().child(document.fill(1));
+        page.get().set_layout(document).expect("a document");
+        stage.emit(Msg::Rearranged);
+        window.take_log();
+
+        click(stage, window.button(stage, 0));
+        stage.click(300, 350);
+        let pressed = ["tools", "document"].map(Msg::Pressed);
+        assert_eq!(window.take_log(), pressed);
     });
 }
