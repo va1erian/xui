@@ -142,8 +142,15 @@ pub(super) fn shape(
 
 /// The advance width, height and first baseline of `text`, in device pixels.
 pub(crate) fn measure(text: &str, params: &TextParams<'_>) -> (f32, f32, f32) {
+    // Alignment does not change a text's size, but centring it in the unbounded
+    // box puts it so far out that its width is lost to rounding, and reads 0.
+    let params = TextParams {
+        align: TextAlign::Start,
+        valign: TextVAlign::Top,
+        ..params.clone()
+    };
     factory::with(|f| {
-        let layout = shape_cached(&f.dwrite, text, params, f32::MAX, f32::MAX)?;
+        let layout = shape_cached(&f.dwrite, text, &params, f32::MAX, f32::MAX)?;
         let mut metrics = DWRITE_TEXT_METRICS::default();
         // SAFETY: `metrics` is a valid out-pointer.
         unsafe { layout.GetMetrics(&mut metrics) }.ok()?;

@@ -173,6 +173,9 @@
 
 ### Fixed
 
+- **`xui-d2d` measures centred text.** `measure_text` with a centred style
+  returned a width of 0, so a `Toolbar` on Direct2D drew no labels beside its
+  icons. The alignment no longer takes part in measuring.
 - **A keyboard selection raises its message.** Up and Down on a `ComboBox`
   changed the selection without calling `on_select`, so an app showed one choice
   and acted on another; so did Up, Down, Home and End in a `TreeView`. Each real

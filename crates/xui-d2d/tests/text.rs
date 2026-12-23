@@ -2,8 +2,8 @@
 
 //! DirectWrite shaping behind the portable `TextShaper`: no window needed.
 
-use xui_core::Dip;
-use xui_core::backend::{Backend, FontSpec};
+use xui_core::backend::{Backend, FontSpec, TextAlign, TextStyle};
+use xui_core::{Color, Dip};
 use xui_d2d::D2dBackend;
 
 fn layout(text: &str, max_width: f32) -> Box<dyn xui_core::backend::TextLayout> {
@@ -63,4 +63,24 @@ fn the_first_baseline_of_wrapped_text_is_the_first_lines() {
     assert!(wrapped.height() > one.height());
     assert!(wrapped.baseline() > 0.0);
     assert!((wrapped.baseline() - one.baseline()).abs() < 1.0);
+}
+
+#[test]
+fn alignment_does_not_change_the_measured_size() {
+    let backend = D2dBackend::new();
+    let style = TextStyle::new(Color::rgb(0, 0, 0), Dip(12.0));
+    let plain = backend.measure_text("Build all", &style, 96);
+    assert!(plain.width > 20, "{plain:?}");
+    let end = TextStyle {
+        align: TextAlign::End,
+        ..style.clone()
+    };
+    for aligned in [
+        style.clone().centered(),
+        style.clone().middle(),
+        style.centered().middle(),
+        end,
+    ] {
+        assert_eq!(backend.measure_text("Build all", &aligned, 96), plain);
+    }
 }
