@@ -93,6 +93,7 @@ impl<M: 'static> DockArea<M> {
             state: RefCell::default(),
             placed: RefCell::default(),
             stacking: RefCell::default(),
+            raised: RefCell::default(),
             drag: RefCell::default(),
             before: RefCell::default(),
             hover_close: Cell::new(None),
@@ -149,6 +150,8 @@ impl<M: 'static> DockArea<M> {
         self.connect(index, &title, [&frame, &caption, &gap]);
         self.nodes.borrow_mut().extend([frame, caption, gap]);
         s.relayout(true);
+        // The new nodes lie over the panels raised before.
+        s.raised.take();
         s.restack();
         Ok(())
     }

@@ -11,6 +11,7 @@ fn slot() -> impl Strategy<Value = Slot> {
     prop_oneof![
         (0..3000i32).prop_map(Slot::Rigid),
         (0.0f32..1000.0).prop_map(Slot::Fill),
+        (0.0..=f32::MAX).prop_map(Slot::Fill),
     ]
 }
 
@@ -23,6 +24,7 @@ fn length() -> impl Strategy<Value = DockLength> {
         Just(DockLength::Fit),
         (0.0f32..900.0).prop_map(|v| DockLength::Fixed(dip(v))),
         (0.0f32..900.0).prop_map(DockLength::Fill),
+        (0.0..=f32::MAX).prop_map(DockLength::Fill),
     ]
 }
 

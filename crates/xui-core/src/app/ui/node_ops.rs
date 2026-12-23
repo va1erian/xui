@@ -113,6 +113,13 @@ impl<M: 'static> Ui<M> {
         !self.core.is_disabled(id)
     }
 
+    /// Whether a node and everything it is nested in is shown and enabled.
+    pub(crate) fn is_reachable(&self, id: WidgetId) -> bool {
+        let backend = self.core.backend();
+        std::iter::successors(Some(id), |id| backend.parent(*id))
+            .all(|id| self.is_visible(id) && self.is_enabled(id))
+    }
+
     /// Raises a node, with everything inside it, above every other node.
     pub fn raise(&self, id: WidgetId) {
         self.core.backend().raise(id);

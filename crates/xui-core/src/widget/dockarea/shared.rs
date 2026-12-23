@@ -88,6 +88,8 @@ pub(super) struct Shared<M: 'static> {
     pub(super) placed: RefCell<Placed>,
     /// The panels as they lie over one another while floating, topmost last.
     pub(super) stacking: RefCell<Vec<usize>>,
+    /// The panels raised last, which lie over all the others in this order.
+    pub(super) raised: RefCell<Vec<usize>>,
     pub(super) drag: RefCell<Option<Drag>>,
     /// The arrangement before that press, which Esc goes back to.
     pub(super) before: RefCell<DockState>,
@@ -102,16 +104,34 @@ pub(super) struct Shared<M: 'static> {
 
 impl<M: 'static> Shared<M> {
     /// The message for what the user did, if it changed the arrangement
-    /// `before`.
+    /// `before`. One that looks the same is put back: a divider pressed and
+    /// let go has chosen no length.
     pub(super) fn changed(&self, before: &DockState) -> Option<M> {
-        if *self.state.borrow() == *before {
+        if self.looks_like(before) {
+            self.state.replace(before.clone());
+            self.relayout(false);
             return None;
         }
         self.on_change.borrow().as_ref().and_then(|f| f())
     }
 
+    /// Whether every panel is where `other` puts it.
+    fn looks_like(&self, other: &DockState) -> bool {
+        let state = self.state.borrow();
+        self.with_space(|space| {
+            let (now, then) = (space.place(&state), space.place(other));
+            state.panels.iter().zip(&now.frames).all(|(panel, frame)| {
+                other.position(&panel.key).is_some_and(|at| {
+                    let was = &other.panels[at];
+                    (panel.open, panel.floating, panel.side) == (was.open, was.floating, was.side)
+                        && *frame == then.frames[at]
+                })
+            })
+        })
+    }
+
     /// Gives the keyboard, which the press took, to its home once the button
-    /// is up. A hidden home has no use for it.
+    /// is up. A hidden or disabled home has no use for it.
     pub(super) fn give_focus_back(&self, event: &Event) {
         let up = matches!(
             event,
@@ -122,7 +142,7 @@ impl<M: 'static> Shared<M> {
         );
         if let Some(home) = self.focus_home.get()
             && up
-            && self.ui.is_visible(home)
+            && self.ui.is_reachable(home)
         {
             self.ui.focus(home);
         }
@@ -274,13 +294,18 @@ impl<M: 'static> Shared<M> {
     }
 
     /// Raises the floating panels over everything docked, in their order.
+    /// Those that are there already stay under a dialog that is open.
     pub(super) fn restack(&self) {
-        let panels = self.panels.borrow();
-        for &panel in self.stacking.borrow().iter() {
-            if self.floats(panel) {
-                self.ui.raise(panels[panel].frame);
-            }
+        let mut floating = self.stacking.borrow().clone();
+        floating.retain(|panel| self.floats(*panel));
+        if self.raised.borrow().ends_with(&floating) {
+            return;
         }
+        let panels = self.panels.borrow();
+        for panel in &floating {
+            self.ui.raise(panels[*panel].frame);
+        }
+        self.raised.replace(floating);
     }
 
     /// Ends the drag in progress and gives the pointer back. The drag is gone

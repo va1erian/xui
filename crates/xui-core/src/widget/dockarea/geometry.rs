@@ -67,14 +67,20 @@ impl Space<'_> {
     /// How far `side` of `state` wants to reach into the area, its divider
     /// included.
     pub(super) fn reach(&self, state: &DockState, side: DockSide) -> i32 {
+        // A tall panel laid across the window would leave little else.
+        self.reach_up_to(state, side, self.size.height / 3)
+    }
+
+    /// The reach of `side` in an area of any size, with `tallest` for a top or
+    /// bottom side whose extent nobody chose.
+    pub(super) fn reach_up_to(&self, state: &DockState, side: DockSide, tallest: i32) -> i32 {
         if state.docked(side).next().is_none() {
             return 0;
         }
         let extent = match state.extents[side.index()] {
             Some(extent) => self.px(extent),
             None if side.stacks_down() => self.px(state.largest(side)),
-            // A tall panel laid across the window would leave little else.
-            None => self.px(state.largest(side)).min(self.size.height / 3),
+            None => self.px(state.largest(side)).min(tallest),
         };
         // A stored extent can be any number.
         extent
@@ -89,7 +95,10 @@ impl Space<'_> {
         state.panels[at].floating = true;
         let reach = self.reach(state, side);
         if reach > 0 {
-            state.extents[side.index()] = Some(Px(reach - self.px(DIVIDER)).to_dip(self.dpi));
+            // An area not laid out yet has no extent to keep.
+            if !self.size.is_empty() {
+                state.extents[side.index()] = Some(Px(reach - self.px(DIVIDER)).to_dip(self.dpi));
+            }
         } else if state.panels[at].side != side {
             state.extents[side.index()] = None;
         }
@@ -312,11 +321,12 @@ pub(super) fn lengths(total: i32, slots: &[Slot], min: i32) -> Vec<i32> {
         *size -= give as i32;
         over -= give;
     }
-    let mut fills: Vec<(usize, f32)> = slots
+    // As `f64`, the sum of the weights is finite whatever they are.
+    let mut fills: Vec<(usize, f64)> = slots
         .iter()
         .enumerate()
         .filter_map(|(at, slot)| match slot {
-            Slot::Fill(weight) => Some((at, weight.max(f32::EPSILON))),
+            Slot::Fill(weight) => Some((at, f64::from(weight.max(f32::EPSILON)))),
             Slot::Rigid(_) => None,
         })
         .collect();
@@ -328,10 +338,10 @@ pub(super) fn lengths(total: i32, slots: &[Slot], min: i32) -> Vec<i32> {
     // A share under the minimum is topped up to it, and the others divide what
     // that leaves.
     loop {
-        let weights: f32 = fills.iter().map(|(_, weight)| weight).sum();
+        let weights: f64 = fills.iter().map(|(_, weight)| weight).sum();
         let small = fills
             .iter()
-            .position(|(_, weight)| (room as f32) * weight / weights < min as f32);
+            .position(|(_, weight)| f64::from(room) * weight / weights < f64::from(min));
         match small {
             Some(at) if fills.len() > 1 => {
                 fills.remove(at);
@@ -340,16 +350,19 @@ pub(super) fn lengths(total: i32, slots: &[Slot], min: i32) -> Vec<i32> {
             _ => break,
         }
     }
-    let mut weights: f32 = fills.iter().map(|(_, weight)| weight).sum();
-    for (left, (at, weight)) in fills.iter().enumerate() {
-        let size = if left + 1 == fills.len() {
+    for (done, (at, weight)) in fills.iter().enumerate() {
+        let weights: f64 = fills[done..].iter().map(|(_, weight)| weight).sum();
+        let after = (fills.len() - done - 1) as i32;
+        // A share made from whole pixels (a dragged divider) gives them back,
+        // whatever `f32` rounded off.
+        let share = (f64::from(room) * weight / weights + 0.001) as i32;
+        let size = if after == 0 {
             room
         } else {
-            (((room as f32) * weight / weights) as i32).max(min)
+            share.min(room - min * after).max(min)
         };
         sizes[*at] = size;
         room -= size;
-        weights -= weight;
     }
     sizes
 }

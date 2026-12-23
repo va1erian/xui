@@ -130,9 +130,9 @@ impl Router {
         }
     }
 
-    /// Whether any handler is registered.
+    /// Whether no handler and no watcher is registered.
     pub fn is_empty(&self) -> bool {
-        self.handlers.borrow().is_empty()
+        self.handlers.borrow().is_empty() && self.presses.borrow().is_empty()
     }
 }
 

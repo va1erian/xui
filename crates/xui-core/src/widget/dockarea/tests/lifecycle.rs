@@ -5,8 +5,9 @@ use std::rc::Rc;
 use super::support::{fixture, panel, two_panels};
 use crate::arrange::{LayoutExt, column, dock_area};
 use crate::geometry::Rect;
+use crate::layout::Constraints;
 use crate::units::dip;
-use crate::widget::{DockSide, DockState};
+use crate::widget::{DockSide, DockState, Placeable};
 
 #[test]
 fn two_panels_with_one_key_fail_to_mount() {
@@ -108,4 +109,25 @@ fn dropping_the_area_destroys_its_nodes_and_leaves_no_handler() {
     assert!(nodes.iter().all(|id| !f.backend.has_node(*id)));
     assert!(shared.upgrade().is_none(), "no painter or mapper is left");
     assert!(f.core.router().is_empty());
+}
+
+#[test]
+fn the_size_it_asks_for_does_not_depend_on_the_size_it_has() {
+    let f = fixture(vec![panel("a").side(DockSide::Bottom)]);
+    let constraints = Constraints::unbounded(96);
+    let wanted = f.area.measure(&f.ui, constraints);
+    f.backend.resize_window(f.core.window(), 500, 300);
+    f.ui.relayout();
+    assert_eq!(f.area.measure(&f.ui, constraints), wanted);
+}
+
+#[test]
+fn docking_before_the_area_has_a_size_fixes_no_extent() {
+    let f = fixture(vec![
+        panel("a").side(DockSide::Bottom),
+        panel("b").side(DockSide::Bottom),
+    ]);
+    f.ui.apply_moves(&[(f.area.id(), Rect::default())]);
+    f.area.dock("b", DockSide::Bottom, 0);
+    assert_eq!(f.area.state().extents, [None; 4]);
 }

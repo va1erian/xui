@@ -94,17 +94,27 @@ impl Scene {
             .filter_map(|id| self.nodes.get(id).map(|node| (*id, node)))
     }
 
-    /// Moves `id` and everything inside it above every other node, in the
-    /// order they had; whether anything moved.
-    pub(super) fn raise(&mut self, id: WidgetId) -> bool {
+    /// `id` and everything inside it.
+    pub(super) fn subtree(&self, id: WidgetId) -> Vec<WidgetId> {
         let mut members = Vec::new();
         let mut pending = vec![id];
         while let Some(next) = pending.pop() {
-            if let Some(node) = self.nodes.get(&next) {
-                members.push((node.seq, next));
+            if self.nodes.contains_key(&next) {
+                members.push(next);
                 pending.extend(self.children.get(&next).into_iter().flatten());
             }
         }
+        members
+    }
+
+    /// Moves `id` and everything inside it above every other node, in the
+    /// order they had; whether anything moved.
+    pub(super) fn raise(&mut self, id: WidgetId) -> bool {
+        let mut members: Vec<(u64, WidgetId)> = self
+            .subtree(id)
+            .into_iter()
+            .filter_map(|member| Some((self.nodes.get(&member)?.seq, member)))
+            .collect();
         members.sort_unstable_by_key(|(seq, _)| *seq);
         let on_top = self.order.keys().rev().take(members.len());
         if members.iter().rev().map(|(seq, _)| seq).eq(on_top) {

@@ -226,7 +226,11 @@ impl Backend for D2dBackend {
 
     fn raise(&self, id: WidgetId) {
         if self.shared.scene.borrow_mut().raise(id) {
-            self.shared.invalidate(id);
+            // A child may reach beyond the node it is in.
+            let members = self.shared.scene.borrow().subtree(id);
+            for member in members {
+                self.shared.invalidate(member);
+            }
             self.place_surfaces_of(id);
         }
     }

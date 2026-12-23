@@ -9,6 +9,7 @@ use xui_core::app::{App, Ui};
 use xui_core::backend::{Event, WidgetId};
 use xui_core::message::Modifiers;
 use xui_core::prelude::*;
+use xui_core::widget::Dialog;
 use xui_core::{Image, Point, Rect};
 
 const SIZE: (i32, i32) = (600, 400);
@@ -255,5 +256,53 @@ fn a_node_is_found_in_the_window_however_deep_it_is() {
         assert_ne!(ui.bounds(button), ui.window_bounds(button));
         assert_eq!(ui.window_bounds(button).right, SIZE.0 - 8);
         assert_eq!(ui.window_bounds(WidgetId::NONE), Rect::default());
+    });
+}
+
+#[test]
+fn a_panel_docked_by_a_double_click_goes_under_the_ones_that_float() {
+    run(|stage, window| {
+        let dock = window.dock.get();
+        dock.float("colors", [Dip(4.0), Dip(20.0), Dip(140.0), Dip(120.0)]);
+        dock.float("tools", [Dip(250.0), Dip(200.0), Dip(120.0), Dip(120.0)]);
+        let (x, y) = caption(window.button(stage, 0));
+        stage.inject(Event::MouseDoubleClick {
+            x,
+            y,
+            button: MouseButton::Left,
+            modifiers: Modifiers::NONE,
+        });
+        release(stage, (x, y));
+        assert_eq!(window.docked(DockSide::Left), ["tools"]);
+        assert_eq!(window.take_log(), [Msg::Rearranged]);
+        click(stage, window.button(stage, 1));
+        assert_eq!(window.take_log(), [Msg::Pressed("colors")]);
+    });
+}
+
+#[test]
+fn a_panel_dropped_back_where_it_was_is_not_a_change() {
+    run(|stage, window| {
+        let before = window.dock.get().state();
+        let from = caption(window.button(stage, 1));
+        drag(stage, from, (300, 200));
+        stage.hover(from.0, from.1);
+        release(stage, from);
+        assert_eq!(window.dock.get().state(), before);
+        assert!(window.take_log().is_empty());
+    });
+}
+
+#[test]
+fn a_change_the_app_makes_leaves_an_open_dialog_on_top() {
+    run(|stage, window| {
+        let dock = window.dock.get();
+        dock.float("tools", [Dip(230.0), Dip(130.0), Dip(140.0), Dip(140.0)]);
+        let button = window.button(stage, 0);
+        let dialog = Dialog::confirm(stage.ui(), "Title", "Message").expect("a dialog");
+        dialog.open();
+        dock.set_open("layers", false);
+        click(stage, button);
+        assert!(!window.take_log().contains(&Msg::Pressed("tools")));
     });
 }

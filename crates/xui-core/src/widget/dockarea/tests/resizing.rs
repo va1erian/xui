@@ -70,7 +70,10 @@ fn the_divider_between_panels_moves_length_from_one_to_the_other() {
     f.drag(f.gap("a"), (100, 299), (100, 349));
     assert_eq!(f.bounds(f.frame("a")), Rect::new(0, 0, 200, 347));
     assert_eq!(f.bounds(f.frame("b")), Rect::new(0, 352, 200, 600));
-    assert_eq!(f.panel_state("a").length, DockLength::Fill(347.0));
+    let DockLength::Fill(share) = f.panel_state("a").length else {
+        panic!("it still shares the side");
+    };
+    assert!((share - 2.0 * 347.0 / 595.0).abs() < 0.001, "{share}");
     assert_eq!(f.messages(), 1);
 }
 
@@ -117,14 +120,56 @@ fn a_tall_panel_across_the_bottom_starts_at_a_third_of_the_height() {
 }
 
 #[test]
-fn a_click_on_a_divider_or_a_border_is_not_a_change() {
+fn a_divider_or_border_that_ends_where_it_began_is_not_a_change() {
     let f = floating();
+    f.area.set_open("a", false);
+    f.area.reset();
+    f.area.dock("a", DockSide::Left, 0);
+    let before = f.area.state();
     let edge = f.area.shared.edges[DockSide::Left.index()];
-    f.press(edge, (202, 300));
-    f.release(edge, (202, 300));
-    f.press(f.frame("a"), (298, 220));
-    f.release(f.frame("a"), (298, 220));
+    for (node, from) in [(edge, (202, 300)), (f.gap("a"), (100, 299))] {
+        f.press(node, from);
+        f.move_to(node, (from.0 + 30, from.1 + 30));
+        f.move_to(node, from);
+        f.release(node, from);
+        assert_eq!(f.area.state(), before);
+    }
+    f.area
+        .float("a", [dip(100.0), dip(100.0), dip(200.0), dip(240.0)]);
+    f.drag(f.frame("a"), (298, 220), (298, 220));
     assert_eq!(f.messages(), 0);
+}
+
+#[test]
+fn a_panel_that_joins_a_resized_side_gets_its_part() {
+    let f = fixture(vec![
+        panel("a"),
+        panel("b"),
+        panel("c").side(DockSide::Right),
+    ]);
+    f.drag(f.gap("a"), (100, 299), (100, 349));
+    f.area.dock("c", DockSide::Left, 2);
+    let height = |key| f.bounds(f.frame(key)).height();
+    assert!((190..=205).contains(&height("c")), "{}", height("c"));
+    assert!(height("a") > height("b"));
+
+    f.area.reset();
+    f.drag(f.gap("a"), (100, 299), (100, 349));
+    f.area.dock("a", DockSide::Right, 0);
+    assert!(height("c") > 250, "{}", height("c"));
+}
+
+#[test]
+fn an_arrow_moves_a_panel_from_where_it_shows() {
+    let f = two_panels();
+    f.area
+        .float("a", [dip(5000.0), dip(0.0), dip(200.0), dip(240.0)]);
+    let caption = f.caption("a");
+    f.key(caption, crate::message::Key::RIGHT);
+    assert_eq!(f.messages(), 0, "it is at the edge");
+    f.key(caption, crate::message::Key::LEFT);
+    assert_eq!(f.bounds(f.frame("a")).left, 592);
+    assert_eq!(f.messages(), 1);
 }
 
 #[test]
@@ -147,4 +192,17 @@ fn a_stored_length_of_any_size_is_cut_to_the_room_there_is() {
     assert_eq!(f.bounds(f.frame("a")).width(), 715);
     f.area.dock("a", DockSide::Right, 0);
     assert!(f.bounds(f.frame("a")).width() <= 715);
+}
+
+#[test]
+fn shares_of_any_size_fit_in_a_side() {
+    let f = two_panels();
+    let mut state = f.area.state();
+    for weight in [1.0e38, f32::MAX, 0.0, f32::MIN_POSITIVE] {
+        state.panels[0].length = DockLength::Fill(weight);
+        state.panels[1].length = DockLength::Fill(weight);
+        f.area.restore(&state);
+        assert_eq!(f.bounds(f.frame("b")).bottom, 600);
+        assert_eq!(f.bounds(f.frame("a")).height(), 297);
+    }
 }

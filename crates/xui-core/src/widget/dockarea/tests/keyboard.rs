@@ -57,3 +57,32 @@ fn the_focus_home_gets_the_keyboard_back_when_the_button_is_up() {
     f.drag(caption, (50, 10), (50, 10));
     assert_eq!(f.backend.focused(), Some(caption), "a hidden home");
 }
+
+#[test]
+fn a_home_in_a_hidden_or_disabled_container_does_not_get_the_keyboard() {
+    let f = two_panels();
+    let (caption, area) = (f.caption("a"), f.area.id());
+    f.area.set_focus_home(f.area.shared.center.id());
+    for set in [
+        |f: &super::support::Fixture, on| f.area.set_visible(on),
+        |f: &super::support::Fixture, on| f.area.set_enabled(on),
+    ] {
+        f.ui.focus(caption);
+        set(&f, false);
+        f.release(caption, (50, 10));
+        assert_eq!(f.backend.focused(), Some(caption), "{area:?}");
+        set(&f, true);
+    }
+}
+
+#[test]
+fn a_closed_panel_ignores_the_keyboard() {
+    let f = two_panels();
+    f.area.set_open("a", false);
+    let closed = f.area.state();
+    for key in [Key::RETURN, Key::LEFT] {
+        f.key(f.caption("a"), key);
+    }
+    assert_eq!(f.area.state(), closed);
+    assert_eq!(f.messages(), 0);
+}

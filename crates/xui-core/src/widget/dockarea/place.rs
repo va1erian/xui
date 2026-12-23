@@ -23,8 +23,10 @@ impl<M: 'static> Placeable<M> for DockArea<M> {
             .center
             .measure(ui, Constraints::unbounded(constraints.dpi));
         let state = s.state.borrow();
-        let [left, right, top, bottom] =
-            s.with_space(|space| DockSide::ALL.map(|side| space.reach(&state, side)));
+        // The area's present size must not matter here, or it would feed back.
+        let [left, right, top, bottom] = s.with_space(|space| {
+            DockSide::ALL.map(|side| space.reach_up_to(&state, side, i32::MAX))
+        });
         Size::new(
             center.width.saturating_add(left).saturating_add(right),
             center.height.saturating_add(top).saturating_add(bottom),

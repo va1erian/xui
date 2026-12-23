@@ -5,7 +5,7 @@
 
 use super::geometry::{BORDER, MIN_FLOAT};
 use super::shared::{Borders, Drag, Shared};
-use super::state::{DockLength, DockSide};
+use super::state::{DockLength, DockSide, DockState};
 use crate::backend::{Canvas, Cursor, Event};
 use crate::geometry::{Point, Rect, Size};
 use crate::message::MouseButton;
@@ -274,12 +274,23 @@ fn set_lengths<M: 'static>(s: &Shared<M>, at: usize, mut lengths: Vec<(usize, i3
     lengths[first + 1].1 -= by;
     {
         let mut state = s.state.borrow_mut();
+        let weight = |state: &DockState, panel: usize| match state.panels[panel].length {
+            DockLength::Fill(weight) => Some(f64::from(weight)),
+            _ => None,
+        };
+        // The panels that share the rest go on doing so, with the weight they
+        // have together: a panel that joins them later still gets its part.
+        let filling = lengths
+            .iter()
+            .filter_map(|&(panel, length)| Some((weight(&state, panel)?, f64::from(length))));
+        let (weights, pixels) = filling.fold((0.0, 0.0), |(w, p), (weight, length)| {
+            (w + weight, p + length)
+        });
         for (panel, length) in lengths {
-            let kept = &mut state.panels[panel].length;
-            // A panel that shares the rest goes on doing so in proportion.
-            *kept = match kept {
-                DockLength::Fill(_) => DockLength::Fill(length as f32),
-                _ => DockLength::Fixed(s.dip(length)),
+            state.panels[panel].length = if weight(&state, panel).is_some() {
+                DockLength::Fill((f64::from(length) * weights / f64::max(pixels, 1.0)) as f32)
+            } else {
+                DockLength::Fixed(s.dip(length))
             };
         }
     }

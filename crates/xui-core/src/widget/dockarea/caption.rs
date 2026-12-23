@@ -210,6 +210,8 @@ fn lift<M: 'static>(s: &Shared<M>, panel: usize, at: usize, grip: Point) -> Poin
         state.panels[at].float
     };
     s.ui.raise(s.preview);
+    // The preview lies over the panels now.
+    s.raised.take();
     s.bring_to_front(panel);
     let width = s.with_space(|space| space.float_rect(float)).width();
     Point::new(grip.x * width / docked.width().max(1), grip.y)
@@ -279,6 +281,9 @@ fn toggle<M: 'static>(s: &Shared<M>, panel: usize) -> Option<M> {
     s.relayout(false);
     if floats {
         s.bring_to_front(panel);
+    } else {
+        // Docked, it must not cover the ones that float.
+        s.restack();
     }
     s.changed(&before)
 }
@@ -292,6 +297,8 @@ fn key_down<M: 'static>(s: &Shared<M>, panel: usize, key: Key) -> Option<M> {
         }
         return None;
     }
+    // A closed panel's caption may still have the keyboard.
+    let frame = s.frame(panel)?;
     let step = ARROW_STEP.value();
     let (dx, dy) = match key {
         Key::RETURN => return toggle(s, panel),
@@ -302,7 +309,7 @@ fn key_down<M: 'static>(s: &Shared<M>, panel: usize, key: Key) -> Option<M> {
         _ => return None,
     };
     let at = s.at(panel)?;
-    let [x, y, width, height] = {
+    let [_, _, width, height] = {
         let state = s.state.borrow();
         if !state.panels[at].floating {
             return None;
@@ -310,8 +317,8 @@ fn key_down<M: 'static>(s: &Shared<M>, panel: usize, key: Key) -> Option<M> {
         state.panels[at].float
     };
     let before = s.state.borrow().clone();
-    let left = Dip((x.value() + dx).max(0.0));
-    let top = Dip((y.value() + dy).max(0.0));
+    let left = Dip((s.dip(frame.left).value() + dx).max(0.0));
+    let top = Dip((s.dip(frame.top).value() + dy).max(0.0));
     let place = s.with_space(|space| space.float_rect([left, top, width, height]));
     s.set_float_origin(at, place);
     s.relayout(false);
