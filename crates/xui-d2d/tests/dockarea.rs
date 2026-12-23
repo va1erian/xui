@@ -12,6 +12,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::Mutex;
 
 use xui_core::Rect;
 use xui_core::app::{App, Ui, app};
@@ -64,6 +65,10 @@ mod os {
         }
     }
 }
+
+/// The windows are on one screen, where one could cover the other, so the tests
+/// take turns.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 const STEP_MS: u32 = 250;
 const WATCHDOG_MS: u32 = 8000;
@@ -157,6 +162,7 @@ impl App for Window {
 
 /// Floats the panel with one drag and docks it again with another.
 fn run(title: &'static str) -> Rc<Seen> {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let seen = Rc::new(Seen::default());
     let shared = Rc::clone(&seen);
     app(title)

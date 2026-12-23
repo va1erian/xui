@@ -292,8 +292,10 @@ impl<M: 'static> DockArea<M> {
     fn bring_to_front(&self, key: &str) {
         let panels = self.shared.panels.borrow();
         if let Some(panel) = panels.iter().position(|panel| panel.key == key) {
-            // The app asks for it, whatever lies over the panels now.
-            self.shared.raised.take();
+            if self.shared.floats(panel) {
+                // The app asks for it, whatever lies over the panels now.
+                self.shared.raised.take();
+            }
             self.shared.bring_to_front(panel);
         }
     }

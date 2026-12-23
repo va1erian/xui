@@ -356,6 +356,9 @@ gets the keyboard back after mouse work on a caption or divider, such as the
 canvas of a drawing app. `reset()` returns to the arrangement the area
 was created with.
 
+Show a dialog after creating content inside the area, not before: new content
+brings the floating panels back above everything, the dialog included.
+
 A floating panel is a node of the same window: it stays inside the area and
 cannot be dragged out as a window of its own, and panels are not grouped into
 tabs. `examples/controls/dockarea.rs` is a runnable demo.

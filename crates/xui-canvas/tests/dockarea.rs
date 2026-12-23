@@ -307,6 +307,7 @@ fn a_change_the_app_makes_leaves_an_open_dialog_on_top() {
             let dialog = Dialog::confirm(stage.ui(), "Title", "Message").expect("a dialog");
             dialog.open();
             dock.set_open(closed, false);
+            dock.set_open("layers", true);
             click(stage, button);
             assert!(!window.take_log().contains(&Msg::Pressed("tools")));
         });
