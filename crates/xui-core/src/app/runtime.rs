@@ -176,6 +176,15 @@ impl<A: App> Runtime<A> {
                 _ => {}
             }
         }
+        if !target.is_none()
+            && matches!(
+                event,
+                Event::MouseDown { .. } | Event::MouseDoubleClick { .. }
+            )
+        {
+            let backend = self.core.backend();
+            self.core.router.pressed(target, |id| backend.parent(id));
+        }
         self.core.router.dispatch(target, event)
     }
 

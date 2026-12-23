@@ -42,6 +42,8 @@ pub trait WidgetHost {
 #[derive(Default)]
 pub struct Router {
     handlers: RefCell<HashMap<u64, Vec<(Token, Handler)>>>,
+    /// What to run when a node, or anything nested in it, is pressed.
+    presses: RefCell<HashMap<u64, Rc<dyn Fn()>>>,
     next_token: Cell<Token>,
 }
 
@@ -93,6 +95,27 @@ impl Router {
     /// Removes every handler for `id`, if any.
     pub fn unregister(&self, id: WidgetId) {
         self.handlers.borrow_mut().remove(&id.raw());
+        self.presses.borrow_mut().remove(&id.raw());
+    }
+
+    /// Runs `f` before a press on `id` or on anything nested in it is
+    /// delivered, until `id` is unregistered.
+    pub(crate) fn watch_presses(&self, id: WidgetId, f: impl Fn() + 'static) {
+        self.presses.borrow_mut().insert(id.raw(), Rc::new(f));
+    }
+
+    /// Tells the watchers of `target` and of the nodes it is nested in, which
+    /// `parent` leads to, that `target` is pressed.
+    pub(crate) fn pressed(&self, target: WidgetId, parent: impl Fn(WidgetId) -> Option<WidgetId>) {
+        if self.presses.borrow().is_empty() {
+            return;
+        }
+        for id in std::iter::successors(Some(target), |id| parent(*id)) {
+            let watcher = self.presses.borrow().get(&id.raw()).cloned();
+            if let Some(watcher) = watcher {
+                watcher();
+            }
+        }
     }
 
     /// Offers `event` to every handler for `id`, returning whether any
@@ -174,6 +197,30 @@ mod tests {
         router.unregister(id);
         assert!(router.is_empty());
         assert!(!router.dispatch(id, &Event::Close));
+    }
+
+    #[test]
+    fn a_press_is_told_to_the_watchers_of_every_ancestor_until_unregistered() {
+        let router = Router::new();
+        let [root, middle, leaf] = [1, 2, 3].map(WidgetId::from_raw);
+        let parent = |id: WidgetId| match id.raw() {
+            3 => Some(middle),
+            2 => Some(root),
+            _ => None,
+        };
+        let told = Rc::new(RefCell::new(Vec::new()));
+        for (name, id) in [("root", root), ("middle", middle)] {
+            let told = Rc::clone(&told);
+            router.watch_presses(id, move || told.borrow_mut().push(name));
+        }
+
+        router.pressed(leaf, parent);
+        assert_eq!(*told.borrow(), ["middle", "root"]);
+
+        told.borrow_mut().clear();
+        router.unregister(middle);
+        router.pressed(leaf, parent);
+        assert_eq!(*told.borrow(), ["root"]);
     }
 
     #[test]

@@ -186,19 +186,28 @@ impl Scene {
         members
     }
 
-    /// Moves `id` above every other node. Returns whether it moved (it did
-    /// not if it was already on top or is not there).
+    /// Moves `id` and everything inside it above every other node, in the
+    /// order they had. Returns whether anything moved (nothing did if they
+    /// were already on top or `id` is not there).
     pub(crate) fn raise(&mut self, id: WidgetId) -> bool {
-        let Some(slot) = self.nodes.get_mut(&id) else {
-            return false;
-        };
-        if self.order.last_key_value().map(|(_, top)| *top) == Some(id) {
+        let mut members: Vec<(u64, WidgetId)> = self
+            .subtree(id)
+            .into_iter()
+            .filter_map(|member| Some((self.nodes.get(&member)?.seq, member)))
+            .collect();
+        members.sort_unstable_by_key(|(seq, _)| *seq);
+        let on_top = self.order.keys().rev().take(members.len());
+        if members.iter().rev().map(|(seq, _)| seq).eq(on_top) {
             return false;
         }
-        self.order.remove(&slot.seq);
-        slot.seq = self.next_seq;
-        self.next_seq += 1;
-        self.order.insert(slot.seq, id);
+        for (seq, member) in members {
+            self.order.remove(&seq);
+            if let Some(slot) = self.nodes.get_mut(&member) {
+                slot.seq = self.next_seq;
+                self.order.insert(self.next_seq, member);
+                self.next_seq += 1;
+            }
+        }
         // Its pixels now paint above whatever it overlaps.
         if let Some(window) = self.window_of(id) {
             let extent = self.subtree_extent(id);

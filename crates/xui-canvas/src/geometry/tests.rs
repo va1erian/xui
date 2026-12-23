@@ -135,11 +135,10 @@ fn the_topmost_node_under_the_point_wins_with_local_coordinates() {
     scene.insert(on_top, node(window(), Rect::new(100, 50, 140, 70)));
     let window_id = WindowId::from_raw(1);
     assert_eq!(hit_test(&scene, window_id, 110, 60), Some((on_top, 10, 10)));
-    scene.raise(child);
     scene.raise(panel);
     assert_eq!(
-        hit_test(&scene, window_id, 110, 60),
-        Some((panel, 10, 10)),
-        "a raised node is hit first"
+        hit_test(&scene, window_id, 110, 60).map(|(id, _, _)| id),
+        Some(child),
+        "a raised container brings its child above the other node"
     );
 }

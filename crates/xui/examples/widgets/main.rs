@@ -49,6 +49,8 @@ enum Msg {
     Animations(bool),
     Tab(usize),
     SplitPane(f32),
+    Docked,
+    DockReset,
     Swatch(Color),
     Panel(Color),
     DialogOpen,
@@ -99,6 +101,11 @@ impl App for Gallery {
             Msg::Link => "link clicked".to_string(),
             Msg::Tab(index) => format!("tab #{index}"),
             Msg::SplitPane(position) => format!("split: {position:.0}"),
+            Msg::Docked => "panels rearranged".to_string(),
+            Msg::DockReset => {
+                self.parts.dock.get().reset();
+                "panels reset".to_string()
+            }
             Msg::Swatch(color) => format!("accent #{:02X}{:02X}{:02X}", color.r, color.g, color.b),
             Msg::Panel(color) => format!("panel #{:02X}{:02X}{:02X}", color.r, color.g, color.b),
             Msg::DialogOpen => {

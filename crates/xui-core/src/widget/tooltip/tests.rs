@@ -3,7 +3,7 @@ use crate::app::{App, Core, Runtime};
 use crate::backend::headless::{DrawOp, HeadlessBackend};
 use crate::backend::{Backend, PlatformSpec};
 use crate::message::{Modifiers, MouseButton};
-use crate::widget::{Button, Label};
+use crate::widget::{Button, Label, Panel};
 
 struct TestApp(Rc<RefCell<Vec<u32>>>);
 
@@ -266,5 +266,24 @@ fn dropping_the_tooltip_unregisters_its_listeners() {
     assert!(
         core.router().is_empty(),
         "the tooltip's listeners were removed"
+    );
+}
+
+#[test]
+fn a_target_in_a_container_on_the_right_keeps_the_tip_inside_the_window() {
+    let (backend, core, ui) = setup();
+    let width = backend.client_rect(core.window()).right;
+    let side = Panel::plain(&ui, Rect::new(width - 200, 100, width, 300)).unwrap();
+    let label = Label::new(side.ui(), Rect::new(150, 0, 200, 30), "target").unwrap();
+    let tooltip =
+        Tooltip::attach(side.ui(), label.id(), "a tip much wider than its target").unwrap();
+
+    tooltip.show();
+
+    let popup = ui.window_bounds(tooltip.id());
+    assert_eq!(popup.right, width);
+    assert!(
+        popup.width() > 50,
+        "wider than the room right of the target"
     );
 }

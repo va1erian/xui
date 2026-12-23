@@ -33,6 +33,7 @@ mod bars;
 mod build;
 mod children;
 mod containers;
+mod dock;
 mod ext;
 mod layout;
 mod mount;
@@ -59,6 +60,7 @@ pub use bars::{
 pub use build::{Build, Handle, build};
 pub use children::IntoChildren;
 pub use containers::{GroupBuild, ScrollBuild, SplitBuild, TabsBuild, group, scroll, split, tabs};
+pub use dock::{DockAreaBuild, DockPanelBuild, dock_area, dock_panel};
 pub use ext::LayoutExt;
 pub use layout::{Layout, absolute, column, grid, overlay, row, stack, wrap};
 pub use mount::Mounted;

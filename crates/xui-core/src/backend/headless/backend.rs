@@ -267,6 +267,10 @@ impl Backend for HeadlessBackend {
             .map_or(Rect::default(), |node| node.bounds)
     }
 
+    fn parent(&self, id: WidgetId) -> Option<WidgetId> {
+        self.parent_of(id)
+    }
+
     fn measure_text(&self, text: &str, style: &TextStyle, dpi: u32) -> TextMetrics {
         super::text::estimate_metrics(text, style, dpi)
     }

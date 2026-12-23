@@ -329,6 +329,10 @@ impl Backend for WinitBackend {
             .map_or(Rect::default(), |node| node.bounds)
     }
 
+    fn parent(&self, id: WidgetId) -> Option<WidgetId> {
+        self.shared.nodes.borrow().get(id)?.parent.widget()
+    }
+
     fn invalidate(&self, id: WidgetId) {
         let damaged = self.shared.nodes.borrow_mut().invalidate(id);
         self.redraw_if(damaged, id);

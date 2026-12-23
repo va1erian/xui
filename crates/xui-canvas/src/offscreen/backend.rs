@@ -208,6 +208,10 @@ impl Backend for OffscreenBackend {
             .map_or(Rect::default(), |node| node.bounds)
     }
 
+    fn parent(&self, id: WidgetId) -> Option<WidgetId> {
+        self.nodes.borrow().get(id)?.parent.widget()
+    }
+
     fn measure_text(&self, text: &str, style: &TextStyle, dpi: u32) -> TextMetrics {
         crate::text::measure(text, style, dpi, i32::MAX)
     }

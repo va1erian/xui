@@ -152,7 +152,28 @@ fn containers() -> Layout<()> {
             column().child(label("Right")),
         )
         .height(168),
+        docking().height(180),
     ))
+}
+
+/// A dock area with a panel docked at each side and one floating.
+fn docking() -> Layout<()> {
+    let text = |text: &str| column().padding(6).child(label(text));
+    column().child(
+        dock_area(text("Center"))
+            .panel(dock_panel("tools", "Tools", text("Brush")).size(64, 80))
+            .panel(
+                dock_panel("info", "Info", text("Ink"))
+                    .side(DockSide::Right)
+                    .size(64, 80),
+            )
+            .panel(
+                dock_panel("notes", "Notes", text("Floating"))
+                    .size(110, 68)
+                    .floating(56, 90),
+            )
+            .fill(1),
+    )
 }
 
 /// The tile views and the colour choosers.

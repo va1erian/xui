@@ -144,6 +144,8 @@ Container widgets own their children and arrange them:
 
 - `Panel` holds a layout in its own coordinates (`panel(layout)`).
 - `Split` lays two pane layouts out with a draggable divider (`split(a, b)`).
+- `DockArea` docks panels at the sides of a center layout or floats them over
+  it, inside the same window (`dock_area(center)`).
 - `Tabs` docks a strip and shows only the selected page's layout.
 - `ScrollView` measures its layout at its width, clips descendants and
   scrolls (`scroll(layout)`).

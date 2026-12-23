@@ -94,16 +94,30 @@ impl Scene {
             .filter_map(|id| self.nodes.get(id).map(|node| (*id, node)))
     }
 
-    /// Moves `id` above every other node; whether it moved.
+    /// Moves `id` and everything inside it above every other node, in the
+    /// order they had; whether anything moved.
     pub(super) fn raise(&mut self, id: WidgetId) -> bool {
-        let top = self.order.last_key_value().map(|(_, top)| *top);
-        let Some(node) = self.nodes.get_mut(&id).filter(|_| top != Some(id)) else {
+        let mut members = Vec::new();
+        let mut pending = vec![id];
+        while let Some(next) = pending.pop() {
+            if let Some(node) = self.nodes.get(&next) {
+                members.push((node.seq, next));
+                pending.extend(self.children.get(&next).into_iter().flatten());
+            }
+        }
+        members.sort_unstable_by_key(|(seq, _)| *seq);
+        let on_top = self.order.keys().rev().take(members.len());
+        if members.iter().rev().map(|(seq, _)| seq).eq(on_top) {
             return false;
-        };
-        self.order.remove(&node.seq);
-        node.seq = self.next_seq;
-        self.order.insert(self.next_seq, id);
-        self.next_seq += 1;
+        }
+        for (seq, member) in members {
+            self.order.remove(&seq);
+            if let Some(node) = self.nodes.get_mut(&member) {
+                node.seq = self.next_seq;
+                self.order.insert(self.next_seq, member);
+                self.next_seq += 1;
+            }
+        }
         true
     }
 
@@ -314,11 +328,14 @@ mod tests {
     }
 
     #[test]
-    fn raising_a_node_paints_it_last() {
-        let (mut scene, _) = scene();
+    fn raising_a_node_paints_it_and_what_is_inside_it_last() {
+        let (mut scene, window) = scene();
+        let other = Node::new(window, ParentRef::Window(window), Rect::new(0, 0, 9, 9));
+        scene.insert(id(4), other);
         assert!(scene.raise(id(1)));
-        assert_eq!(scene.iter().last().map(|(id, _)| id), Some(id(1)));
-        assert!(!scene.raise(id(1)));
+        let order: Vec<_> = scene.iter().map(|(id, _)| id).collect();
+        assert_eq!(order, [id(4), id(1), id(2), id(3)]);
+        assert!(!scene.raise(id(1)), "already on top as a whole");
     }
 
     #[test]

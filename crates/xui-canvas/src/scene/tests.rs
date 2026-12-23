@@ -78,7 +78,7 @@ fn a_raised_parent_keeps_its_children_and_a_subtree_lists_them() {
     scene.insert(panel, node(ParentRef::Window(window())));
     scene.insert(child, node(ParentRef::Widget(panel)));
     scene.raise(panel);
-    assert_eq!(ids(&scene), [2, 1]);
+    assert_eq!(ids(&scene), [1, 2], "the child stays above its container");
     assert_eq!(scene.subtree(panel), [panel, child]);
 }
 
@@ -123,10 +123,20 @@ impl Model {
     }
 
     fn raise(&mut self, id: WidgetId) {
-        if let Some(at) = self.0.iter().position(|(node, _)| *node == id) {
-            let entry = self.0.remove(at);
-            self.0.push(entry);
+        // Parents may sit above their children by now, so inside-ness is a
+        // fixed point too.
+        let mut inside = vec![id];
+        while let Some((next, _)) = self.0.iter().find(|(node, parent)| {
+            !inside.contains(node)
+                && matches!(parent, ParentRef::Widget(parent) if inside.contains(parent))
+        }) {
+            inside.push(*next);
         }
+        let (raised, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.0)
+            .into_iter()
+            .partition(|(node, _)| inside.contains(node));
+        self.0 = rest;
+        self.0.extend(raised);
     }
 }
 
@@ -175,4 +185,20 @@ fn the_scene_matches_the_linear_scan_storage_over_random_operations() {
             assert_eq!(ids(&scene), want, "seed {seed}");
         }
     }
+}
+
+#[test]
+fn raising_a_container_takes_what_is_inside_it_along() {
+    let mut scene = Scene::new();
+    let id = WidgetId::from_raw;
+    scene.insert(id(1), node(ParentRef::Window(window())));
+    scene.insert(id(2), node(ParentRef::Widget(id(1))));
+    scene.insert(id(3), node(ParentRef::Window(window())));
+    scene.insert(id(4), node(ParentRef::Widget(id(2))));
+
+    assert!(scene.raise(id(1)));
+    assert_eq!(ids(&scene), [3, 1, 2, 4], "in the order they had");
+    assert!(!scene.raise(id(1)), "already on top as a whole");
+    assert!(scene.raise(id(3)));
+    assert_eq!(ids(&scene), [1, 2, 4, 3]);
 }

@@ -325,6 +325,10 @@ impl Backend for D2dBackend {
             .map_or(Rect::default(), |node| node.bounds)
     }
 
+    fn parent(&self, id: WidgetId) -> Option<WidgetId> {
+        self.shared.scene.borrow().get(id)?.parent.widget()
+    }
+
     fn invalidate(&self, id: WidgetId) {
         self.shared.invalidate(id);
     }

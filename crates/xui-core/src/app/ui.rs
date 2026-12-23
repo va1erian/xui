@@ -185,6 +185,12 @@ impl<M: 'static> Ui<M> {
         })
     }
 
+    /// Runs `f` when `id` or anything nested in it is pressed, before the
+    /// pressed widget handles it: for a container that comes to the front.
+    pub(crate) fn watch_presses(&self, id: WidgetId, f: impl Fn() + 'static) {
+        self.core.router().watch_presses(id, f);
+    }
+
     /// Removes the listener `token` returned by [`Ui::add_events`].
     pub(crate) fn remove_events(&self, id: WidgetId, token: usize) {
         self.core.router().remove(id, token);

@@ -113,7 +113,7 @@ impl<M: 'static> Ui<M> {
         !self.core.is_disabled(id)
     }
 
-    /// Raises a node above its siblings in the z-order.
+    /// Raises a node, with everything inside it, above every other node.
     pub fn raise(&self, id: WidgetId) {
         self.core.backend().raise(id);
     }
@@ -200,9 +200,24 @@ impl<M: 'static> Ui<M> {
         self.core.backend().set_clipboard_text(text);
     }
 
-    /// A node's current bounds, in device pixels.
+    /// A node's current bounds, in device pixels, relative to the container
+    /// it is in.
     pub fn bounds(&self, id: WidgetId) -> Rect {
         self.core.backend().bounds(id)
+    }
+
+    /// A node's current bounds, in device pixels, in the window's client area
+    /// whatever containers it is nested in.
+    pub fn window_bounds(&self, id: WidgetId) -> Rect {
+        let backend = self.core.backend();
+        let mut bounds = backend.bounds(id);
+        let mut inside = backend.parent(id);
+        while let Some(parent) = inside {
+            let origin = backend.bounds(parent);
+            bounds = bounds.offset(origin.left, origin.top);
+            inside = backend.parent(parent);
+        }
+        bounds
     }
 
     /// Whether this handle is in design mode: its own scope or any enclosing

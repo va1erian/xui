@@ -18,6 +18,16 @@ pub enum ParentRef {
     Widget(WidgetId),
 }
 
+impl ParentRef {
+    /// The parent node, or `None` for a direct child of the window.
+    pub fn widget(self) -> Option<WidgetId> {
+        match self {
+            ParentRef::Widget(id) => Some(id),
+            ParentRef::Window(_) => None,
+        }
+    }
+}
+
 impl From<WindowId> for ParentRef {
     fn from(window: WindowId) -> ParentRef {
         ParentRef::Window(window)

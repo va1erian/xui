@@ -45,7 +45,7 @@ pub(crate) fn paint(canvas: &mut dyn Canvas, theme: Theme, face: Color) {
 }
 
 /// The popup outline colour: the card stroke mixed towards the text colour.
-fn border(theme: Theme) -> Color {
+pub(crate) fn border(theme: Theme) -> Color {
     theme.border.lerp(theme.text, BORDER_MIX)
 }
 
