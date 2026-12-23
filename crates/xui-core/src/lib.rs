@@ -30,7 +30,7 @@ pub mod theme;
 pub mod units;
 pub mod widget;
 
-pub use app::{App, Launch, Proxy, Ui, WindowHandle, app, run_app};
+pub use app::{App, Embedded, Launch, Proxy, Ui, WindowHandle, app, run_app};
 
 pub use backend::{
     Backdrop, Backend, BackendError, Canvas, Cap, Corner, Dash, Decorations, Event, FontSpec,

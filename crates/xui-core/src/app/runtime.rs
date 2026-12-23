@@ -8,6 +8,7 @@ use std::rc::{Rc, Weak};
 
 use super::{App, Core, TimerListener, Ui};
 use crate::backend::{Backend, Event, PlatformSpec, Result, WidgetId, WindowId};
+use crate::message::{Key, Modifiers};
 use crate::router::WidgetHost;
 
 /// The runtime that owns the app and drains the queue into it.
@@ -80,28 +81,78 @@ impl<A: App> Runtime<A> {
         self.core.flush_layout();
     }
 
-    /// Offers `event` to the app: window-level events first, then the target's
-    /// widget mapper. Returns whether it was handled.
+    /// The state behind the window.
+    pub(super) fn core(&self) -> &Rc<Core<A::Msg>> {
+        &self.core
+    }
+
+    /// Offers `event` to the app: shortcuts first, then window-level events,
+    /// then the target's widget mapper. Returns whether it was handled.
     pub(crate) fn deliver(&self, target: WidgetId, event: &Event) -> bool {
         // Shortcuts are offered to the app before the focused widget, so a menu
         // accelerator (Ctrl+N) works wherever focus sits. The event still goes to
         // the widget, so the mapper must leave the widget's own keys alone.
         if let Event::KeyDown { key, modifiers, .. } = event {
-            let mapped = self
-                .core
-                .on_key
-                .borrow()
-                .as_ref()
-                .and_then(|f| f(*key, *modifiers));
-            if let Some(msg) = mapped {
-                self.core.enqueue(msg);
-                // Handled now, not at the next wake: the keys typed after a
-                // shortcut may already be queued behind it, and they must
-                // see what it did (Ctrl+L clearing an address field before
-                // the new address is typed into it).
-                self.drain();
+            self.shortcut(target, *key, *modifiers);
+        }
+        self.dispatch(target, event)
+    }
+
+    /// Offers a key typed at `target` to the shortcuts of the embedded app
+    /// that has the target, then to this one's; whether one took it.
+    pub(super) fn shortcut(&self, target: WidgetId, key: Key, modifiers: Modifiers) -> bool {
+        let guest = self.core.guest_with(target);
+        if guest.is_some_and(|guest| guest.claim_key(target, key, modifiers)) {
+            return true;
+        }
+        let mapped = self
+            .core
+            .on_key
+            .borrow()
+            .as_ref()
+            .and_then(|f| f(key, modifiers));
+        let Some(msg) = mapped else {
+            return false;
+        };
+        self.core.enqueue(msg);
+        // Handled now, not at the next wake: the keys typed after a
+        // shortcut may already be queued behind it, and they must
+        // see what it did (Ctrl+L clearing an address field before
+        // the new address is typed into it).
+        self.drain();
+        true
+    }
+
+    /// Hands `event` to the app, or to the embedded app it is for; one about
+    /// the window goes to both.
+    pub(super) fn dispatch(&self, target: WidgetId, event: &Event) -> bool {
+        if !target.is_none()
+            && !self.core.router.knows(target)
+            && let Some(guest) = self.core.guest_with(target)
+        {
+            guest.pass(target, event);
+            return true;
+        }
+        if let Event::Timer { id } = event
+            && let Some(guest) = self.core.guests().iter().find(|g| g.owns_timer(*id))
+        {
+            guest.pass(target, event);
+            return true;
+        }
+        let handled = self.dispatch_own(target, event);
+        let shared = matches!(
+            event,
+            Event::Wake | Event::Frame | Event::DisplayChange { .. } | Event::DpiChanged { .. }
+        );
+        if target.is_none() && shared {
+            for guest in self.core.guests() {
+                guest.pass(target, event);
             }
         }
+        handled
+    }
+
+    fn dispatch_own(&self, target: WidgetId, event: &Event) -> bool {
         if target.is_none() {
             match event {
                 Event::Wake => {
@@ -184,6 +235,7 @@ impl<A: App> Runtime<A> {
         match mapped {
             // The app intercepted the close and keeps the window open.
             Some(msg) => self.core.enqueue(msg),
+            None if self.core.place().is_some() => Ui::new(Rc::clone(&self.core)).close(),
             None => {
                 self.closed.set(true);
                 self.core.backend.close_window(self.core.window);
@@ -198,7 +250,8 @@ impl<A: App> Runtime<A> {
     /// queue is empty or the app is busy. The app is borrowed for the whole of
     /// each `update`, so this cannot re-enter it.
     pub(crate) fn drain(&self) {
-        loop {
+        // An embedded app that has closed waits for its host to drop it.
+        while !self.core.is_closed() {
             let Some(msg) = self.core.pop() else {
                 return;
             };
@@ -226,6 +279,9 @@ impl<A: App> Host for Runtime<A> {
         // One layout pass for whatever the event changed, before the paint
         // the change scheduled.
         self.core.flush_layout();
+        for guest in self.core.guests() {
+            guest.flush();
+        }
         handled
     }
 
@@ -242,7 +298,15 @@ impl<A: App> Drop for Runtime<A> {
     fn drop(&mut self) {
         // Idempotent: clears this window's registry entry if the runtime is
         // dropped without a close having done it (for example at process exit).
-        super::secondary::unregister_window(self.core.window());
+        // An embedded app leaves its host's window alone, but for its timers.
+        if self.core.place().is_none() {
+            super::secondary::unregister_window(self.core.window());
+        } else {
+            let ticking = self.core.motion().take_timer();
+            for timer in self.core.timers.take().into_iter().chain(ticking) {
+                self.core.backend.kill_timer(self.core.window(), timer);
+            }
+        }
         // The root layout holds a `Ui`, so it would keep this core alive.
         self.core.release_retained();
         // So would an animation whose step holds one.

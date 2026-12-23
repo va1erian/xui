@@ -18,9 +18,11 @@ impl<M: 'static> Ui<M> {
     /// Creates a node from `spec`, parented to the container this handle is
     /// scoped to, or to the window.
     pub fn create_node(&self, spec: &NodeSpec) -> Result<WidgetId> {
-        let parent = self
-            .parent
-            .map_or(ParentRef::Window(self.core.window()), ParentRef::Widget);
+        let window = || match self.core.place() {
+            Some(place) => ParentRef::Widget(place.node()),
+            None => ParentRef::Window(self.core.window()),
+        };
+        let parent = self.parent.map_or_else(window, ParentRef::Widget);
         self.core.backend().create(parent, spec)
     }
 

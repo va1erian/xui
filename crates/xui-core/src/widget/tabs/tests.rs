@@ -11,6 +11,7 @@ use crate::message::{Modifiers, MouseButton};
 use crate::property::{Properties, Value};
 use crate::widget::Label;
 
+mod pull;
 mod scroll;
 
 struct TestApp(Rc<RefCell<Vec<usize>>>);
