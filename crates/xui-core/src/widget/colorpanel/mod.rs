@@ -172,7 +172,9 @@ impl<M: 'static> ColorPanel<M> {
             let shared_change = Rc::clone(&shared);
             let ui_commit = ui.clone();
             let shared_commit = Rc::clone(&shared);
+            let shared_nudge = Rc::clone(&shared);
             field
+                .on_nudge(move |triple| shared_nudge.change(triple.to_color()))
                 .on_change(move |triple| {
                     shared_change.hsv.set(triple);
                     sync(&ui_change, &shared_change, None);

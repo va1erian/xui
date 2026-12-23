@@ -109,7 +109,7 @@ reverts invalid input, firing `on_commit` only for a valid commit.
 | `MultilineEdit<M>` | `multiline_edit()` | `on_change(&str)` |
 | `NumberField<M>` | `number_field(min, max, step)` | `on_change(f64)`, `on_commit(f64)` |
 | `Slider<M>` | `slider(min, max)` | `on_change(f64)`, `on_commit(f64)`; `set_range` |
-| `ComboBox<M>` | `combo_box(&[items])` | `on_select(usize)`; `item_icon(index, impl Into<IconRef>)` / `set_item_icon(index, Option<IconRef>)` add a leading 16 DIP icon to an item, in the list and in the closed box while selected (`icon(index)` reads it back) |
+| `ComboBox<M>` | `combo_box(&[items])` | `on_select(usize)` (a row click, or Up/Down changing the selection, open or closed); `item_icon(index, impl Into<IconRef>)` / `set_item_icon(index, Option<IconRef>)` add a leading 16 DIP icon to an item, in the list and in the closed box while selected (`icon(index)` reads it back) |
 
 ### Rich text (optional)
 
@@ -179,7 +179,8 @@ tree_view()
 ```
 
 - `on_select(NodeId)`, `on_toggle(NodeId, bool)`, `on_check(NodeId, CheckState)`,
-  `checkboxes(bool)`, `tri_state(bool)`.
+  `checkboxes(bool)`, `tri_state(bool)`. `on_select` is raised by a click and by
+  Up, Down, Home or End moving the selection.
 - `icon(impl Into<RowIcon>)` puts a leading icon before a row's label:
   `RowIcon::Glyph(Glyph::Folder)` draws a themed vector shape (pass a `Glyph`
   directly), and `RowIcon::Image(Image)` draws a decoded bitmap in its own

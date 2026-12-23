@@ -48,6 +48,28 @@ pub(super) fn set_open<M: 'static>(
     ui.invalidate(popup);
 }
 
+/// Takes the user's choice of `index`: the selection, the field's text and a
+/// repaint of both nodes.
+fn choose<M: 'static>(
+    s: &Shared<M>,
+    ui: &Ui<M>,
+    (field, popup): (WidgetId, WidgetId),
+    index: usize,
+) {
+    s.selected.set(index);
+    if let Some(item) = s.items.get(index) {
+        ui.set_text(field, item);
+    }
+    ui.invalidate(field);
+    ui.invalidate(popup);
+}
+
+/// The `on_select` message for `index`, if the app maps one.
+fn raise_select<M: 'static>(s: &Shared<M>, index: usize) -> Option<M> {
+    let mapper = s.on_select.borrow();
+    mapper.as_ref().and_then(|mapper| mapper(index))
+}
+
 /// The row an event `y` (node-local) falls on.
 fn row_at(dpi: u32, y: i32, count: usize) -> Option<usize> {
     (y >= 0)
@@ -135,7 +157,7 @@ pub(super) fn paint_popup<M: 'static>(s: &Shared<M>, canvas: &mut dyn Canvas, th
 }
 
 /// Handles field input: click and Space/Return toggle, Escape closes, arrows
-/// move the selection.
+/// move the selection and raise `on_select`, whether the list is open or not.
 pub(super) fn field_event<M: 'static>(
     s: &Shared<M>,
     ui: &Ui<M>,
@@ -158,12 +180,14 @@ pub(super) fn field_event<M: 'static>(
             Key::UP | Key::DOWN => {
                 let cur = s.selected.get();
                 let max = len.saturating_sub(1);
-                s.selected.set(match *key {
+                let next = match *key {
                     Key::DOWN => (cur + 1).min(max),
                     _ => cur.saturating_sub(1),
-                });
-                ui.invalidate(field);
-                ui.invalidate(popup);
+                };
+                if next != cur {
+                    choose(s, ui, (field, popup), next);
+                    return raise_select(s, next);
+                }
             }
             _ => {}
         },
@@ -199,8 +223,7 @@ pub(super) fn popup_event<M: 'static>(
         return None;
     }
     let index = row_at(ui.dpi(), *y, s.items.len())?;
-    s.selected.set(index);
+    choose(s, ui, (field, popup), index);
     set_open(ui, (field, popup), s, false);
-    let mapper = s.on_select.borrow();
-    mapper.as_ref().and_then(|mapper| mapper(index))
+    raise_select(s, index)
 }

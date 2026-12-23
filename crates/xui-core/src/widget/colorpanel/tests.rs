@@ -398,3 +398,27 @@ fn dropping_a_panel_destroys_its_nodes() {
     assert!(!backend.has_node(root), "the root is gone");
     assert!(!backend.has_node(field), "the children are gone with it");
 }
+
+#[test]
+fn keyboard_nudges_raise_on_change_as_a_drag_does() {
+    let (_backend, core, ui) = setup();
+    let panel = ColorPanel::new(&ui, Rect::new(0, 0, 320, 320))
+        .unwrap()
+        .with_color(Color::rgb(0x80, 0x40, 0x40))
+        .on_change(|_| Some(1));
+    let log = Rc::default();
+    let rt = runtime(core, &log);
+    for id in [panel.field.id(), panel.hue.id()] {
+        log.borrow_mut().clear();
+        rt.deliver(id, &key(Key::RIGHT, false));
+        rt.deliver(WidgetId::NONE, &Event::Wake);
+        assert_eq!(*log.borrow(), vec![1]);
+    }
+    // At the end of the hue range nothing changes, so nothing is raised.
+    rt.deliver(panel.hue.id(), &key(Key::END, false));
+    rt.deliver(WidgetId::NONE, &Event::Wake);
+    log.borrow_mut().clear();
+    rt.deliver(panel.hue.id(), &key(Key::END, false));
+    rt.deliver(WidgetId::NONE, &Event::Wake);
+    assert!(log.borrow().is_empty());
+}

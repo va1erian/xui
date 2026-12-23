@@ -75,6 +75,12 @@ pub(crate) fn set_hue<M: 'static>(
     sync(ui, shared, None);
     let color = triple.to_color();
     if commit {
+        // A key commits without a change tick before it.
+        if triple != old
+            && let Some(message) = shared.change(color)
+        {
+            ui.emit(message);
+        }
         shared.commit(color)
     } else {
         shared.change(color)
