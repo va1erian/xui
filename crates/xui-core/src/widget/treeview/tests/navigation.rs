@@ -43,3 +43,12 @@ fn keyboard_selection_raises_on_select_once_per_change() {
     }
     assert_eq!(log(), vec![1, 2, 1], "staying put raises nothing");
 }
+
+#[test]
+fn home_and_end_raise_on_select_when_they_move() {
+    let (runtime, tree, _) = harness_model(false);
+    for k in [Key::END, Key::END, Key::HOME, Key::HOME] {
+        send(&runtime, &tree, &key(k));
+    }
+    assert_eq!(log(), vec![2, 1]);
+}
