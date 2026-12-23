@@ -5,5 +5,6 @@ mod geometry;
 mod keyboard;
 mod lifecycle;
 mod resizing;
+mod sides;
 mod state;
 mod support;

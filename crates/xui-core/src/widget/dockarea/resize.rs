@@ -329,3 +329,26 @@ pub(super) fn divider_cursor(across: bool) -> Cursor {
         Cursor::SizeVertical
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pointer_shows_which_way_each_part_of_the_border_resizes() {
+        let shape = |x, y| cursor(borders_at(Size::new(200, 100), x, y, 96));
+        for (at, expected) in [
+            ((0, 0), Cursor::SizeNwSe),
+            ((199, 99), Cursor::SizeNwSe),
+            ((199, 0), Cursor::SizeNeSw),
+            ((0, 99), Cursor::SizeNeSw),
+            ((0, 50), Cursor::SizeHorizontal),
+            ((199, 50), Cursor::SizeHorizontal),
+            ((100, 0), Cursor::SizeVertical),
+            ((100, 99), Cursor::SizeVertical),
+            ((100, 50), Cursor::Default),
+        ] {
+            assert_eq!(shape(at.0, at.1), expected, "{at:?}");
+        }
+    }
+}
