@@ -249,8 +249,8 @@ pub trait Backend {
     /// Enables or disables a node.
     fn set_enabled(&self, id: WidgetId, enabled: bool);
 
-    /// Raises a node above its siblings in the z-order. A backend with no
-    /// overlapping children may ignore it.
+    /// Raises a node, with everything inside it, above every other node of its
+    /// window. A backend with no overlapping children may ignore it.
     fn raise(&self, id: WidgetId) {
         let _ = id;
     }
@@ -362,6 +362,13 @@ pub trait Backend {
     fn bounds(&self, id: WidgetId) -> Rect {
         let _ = id;
         Rect::default()
+    }
+
+    /// The node `id` was created in, or `None` for one directly in its window.
+    /// The default suits a backend that does not nest nodes.
+    fn parent(&self, id: WidgetId) -> Option<WidgetId> {
+        let _ = id;
+        None
     }
 
     /// Schedules a repaint of a node's whole area.

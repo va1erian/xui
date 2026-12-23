@@ -3,8 +3,8 @@
 
 use super::*;
 use crate::widget::{
-    ColorPicker, GridView, GroupBox, Hyperlink, IconView, ListView, MaterialStatusBar, Menu,
-    MultilineEdit, NumberField, ScrollView, Separator, Split, StatusBar, Tabs, ToggleButton,
+    ColorPicker, DockArea, GridView, GroupBox, Hyperlink, IconView, ListView, MaterialStatusBar,
+    Menu, MultilineEdit, NumberField, ScrollView, Separator, Split, StatusBar, Tabs, ToggleButton,
     TreeView,
 };
 
@@ -73,6 +73,8 @@ fn every_widget_round_trips_visible_and_enabled() {
     round_trip(&ui, &scroll, scroll.id(), true);
     let split = Split::row(&ui, r).unwrap();
     round_trip(&ui, &split, split.id(), true);
+    let dock = DockArea::new(&ui, r, crate::arrange::column()).unwrap();
+    round_trip(&ui, &dock, dock.id(), true);
 
     let edit = Edit::new(&ui, r, "text").unwrap();
     round_trip(&ui, &edit, edit.id(), false);

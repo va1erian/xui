@@ -194,6 +194,18 @@ impl<M: 'static> Ui<M> {
         })
     }
 
+    /// Runs `f` when `id` or anything nested in it is pressed, before the
+    /// pressed widget handles it: for a container that comes to the front.
+    pub(crate) fn watch_presses(&self, id: WidgetId, f: impl Fn() + 'static) {
+        self.core.router().presses().watch(id, f);
+    }
+
+    /// Runs `f` when a node is created inside `id`, at any depth: a new node
+    /// lies over everything there is, for a container that minds.
+    pub(crate) fn watch_creations(&self, id: WidgetId, f: impl Fn() + 'static) {
+        self.core.router().creations().watch(id, f);
+    }
+
     /// Removes the listener `token` returned by [`Ui::add_events`].
     pub(crate) fn remove_events(&self, id: WidgetId, token: usize) {
         self.core.router().remove(id, token);

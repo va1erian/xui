@@ -17,6 +17,7 @@ pub struct Parts {
     pub bar: Handle<ProgressBar<Msg>>,
     pub link: Handle<Hyperlink<Msg>>,
     pub menu: Handle<Menu<Msg>>,
+    pub dock: Handle<DockArea<Msg>>,
 }
 
 /// The whole window; `dark` starts the theme choice on `Dark`.
@@ -33,7 +34,7 @@ pub fn page(parts: &Parts, dark: bool) -> Layout<Msg> {
     ));
     row().padding(16).gap(20).children((
         left.width(748),
-        containers().width(236),
+        containers(parts).width(236),
         colors().width(240),
     ))
 }
@@ -120,20 +121,21 @@ fn views(parts: &Parts) -> Layout<Msg> {
     ))
 }
 
-/// The third column: a scroll view, tabs and a split, each holding labels.
-fn containers() -> Layout<Msg> {
+/// The third column: a scroll view, tabs and a split, each holding labels,
+/// and a dock area.
+fn containers(parts: &Parts) -> Layout<Msg> {
     let rows: Vec<Entry<Msg>> = (1..=6)
         .map(|row| label(format!("Scroll row {row}")).height(46))
         .collect();
     column().gap(12).children((
         scroll(column().children(rows))
             .on_scroll(|offset| Msg::Scroll(offset.value()))
-            .height(184),
+            .height(144),
         tabs()
             .page("General", column().child(label("General settings")))
             .page("Advanced", column().child(label("Advanced settings")))
             .on_change(Msg::Tab)
-            .height(176),
+            .height(128),
         split(
             column().child(label("Left pane")),
             column().child(label("Right pane")),
@@ -141,8 +143,36 @@ fn containers() -> Layout<Msg> {
         .min(60, 60)
         .position(110)
         .on_moved(|position| Msg::SplitPane(position.value()))
-        .height(168),
+        .height(104),
+        docking(parts).fill(1),
     ))
+}
+
+/// A panel docked at each side of a button that puts them back, and one
+/// floating over it.
+fn docking(parts: &Parts) -> Layout<Msg> {
+    let text = |text: &str| column().padding(6).child(label(text));
+    column().child(
+        dock_area(
+            column()
+                .padding(4)
+                .child(button("Reset").on_click(Msg::DockReset)),
+        )
+        .panel(dock_panel("tools", "Tools", text("Brush")).size(72, 80))
+        .panel(
+            dock_panel("layers", "Layers", text("Ink"))
+                .side(DockSide::Right)
+                .size(72, 80),
+        )
+        .panel(
+            dock_panel("notes", "Notes", text("Floating"))
+                .size(110, 68)
+                .floating(62, 120),
+        )
+        .on_change(Msg::Docked)
+        .bind(&parts.dock)
+        .fill(1),
+    )
 }
 
 /// The fourth column: colour choosers, the dialog button and an icon view.

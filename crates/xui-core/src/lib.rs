@@ -50,13 +50,14 @@ pub use theme::{Theme, Themed};
 pub use units::{Dip, Px, dip};
 pub use widget::{
     BASIC_COLORS, Button, CellData, CheckBox, CheckState, ColorField, ColorPanel, ColorPicker,
-    Column, ColumnWidth, ComboBox, Control, Dialog, DialogAction, Edit, Entry, FileDialog,
-    FileSystem, Fill, FlowText, Glyph, GridModel, GridView, GroupBox, HasText, Hsv, HueSlider,
-    Hyperlink, Icon, IconModel, IconSize, IconView, Label, ListModel, ListView, MaterialStatusBar,
-    Menu, MenuId, MenuScope, MultilineEdit, NodeId, NumberField, Panel, PartWidth, ProgressBar,
-    RadioGroup, RowIcon, Run, RunStyle, ScrollView, SelectionMode, Separator, Slider,
-    SortDirection, Split, StatusBar, StdFileSystem, Tabs, Tile, TilePaint, TileSize, ToggleButton,
-    Toolbar, Tooltip, TopBar, TopBarId, TreeModel, TreeNode, TreeRow, TreeView, natural_cmp,
+    Column, ColumnWidth, ComboBox, Control, Dialog, DialogAction, DockArea, DockLength,
+    DockPanelState, DockSide, DockState, Edit, Entry, FileDialog, FileSystem, Fill, FlowText,
+    Glyph, GridModel, GridView, GroupBox, HasText, Hsv, HueSlider, Hyperlink, Icon, IconModel,
+    IconSize, IconView, Label, ListModel, ListView, MaterialStatusBar, Menu, MenuId, MenuScope,
+    MultilineEdit, NodeId, NumberField, Panel, PartWidth, ProgressBar, RadioGroup, RowIcon, Run,
+    RunStyle, ScrollView, SelectionMode, Separator, Slider, SortDirection, Split, StatusBar,
+    StdFileSystem, Tabs, Tile, TilePaint, TileSize, ToggleButton, Toolbar, Tooltip, TopBar,
+    TopBarId, TreeModel, TreeNode, TreeRow, TreeView, natural_cmp,
 };
 
 /// The core types a frontend or a backend usually needs, in one `use`.
@@ -72,10 +73,11 @@ pub mod prelude {
     pub use crate::arrange::*;
     pub use crate::backend::Result;
     pub use crate::widget::{
-        Button, CheckBox, ColorField, ColorPanel, ColorPicker, ComboBox, Edit, Fill, FlowText,
-        GridView, GroupBox, HasText, Hsv, HueSlider, Hyperlink, IconView, Label, ListView,
-        MaterialStatusBar, Menu, MenuId, MenuScope, MultilineEdit, NodeId, NumberField, Panel,
-        PartWidth, ProgressBar, RadioGroup, Run, ScrollView, Separator, Slider, Split, StatusBar,
-        Tabs, ToggleButton, Toolbar, TopBar, TopBarId, TreeRow, TreeView,
+        Button, CheckBox, ColorField, ColorPanel, ColorPicker, ComboBox, DockArea, DockLength,
+        DockSide, DockState, Edit, Fill, FlowText, GridView, GroupBox, HasText, Hsv, HueSlider,
+        Hyperlink, IconView, Label, ListView, MaterialStatusBar, Menu, MenuId, MenuScope,
+        MultilineEdit, NodeId, NumberField, Panel, PartWidth, ProgressBar, RadioGroup, Run,
+        ScrollView, Separator, Slider, Split, StatusBar, Tabs, ToggleButton, Toolbar, TopBar,
+        TopBarId, TreeRow, TreeView,
     };
 }

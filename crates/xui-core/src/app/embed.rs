@@ -138,7 +138,7 @@ impl<M: 'static> Ui<M> {
             on_title: RefCell::default(),
             on_close: RefCell::default(),
         };
-        let core: Rc<Core<B::Msg>> = Core::guest(host.backend(), host.window(), place);
+        let core: Rc<Core<B::Msg>> = Core::guest(host, place);
         core.set_icon(host.icon());
         core.theme().set(host.theme().get());
         let mut ui = Ui::new(Rc::clone(&core));

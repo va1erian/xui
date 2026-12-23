@@ -4,6 +4,15 @@
 
 ### Added
 
+- **Dockable panels.** `dock_area(center)` with `dock_panel(key, title,
+  content)` is a `DockArea`: panels docked at any side of some content or
+  floating over it, which the user drags, docks, floats, resizes and closes.
+  `DockSide`, `DockLength`, `DockPanelState` and `DockState` describe the
+  arrangement; `state()` and `restore` keep it, `reset` goes back to the first
+  one. A floating panel stays inside the area: it is not a window of its own,
+  and panels are not tabbed. See `examples/controls/dockarea.rs`.
+- **`Backend::parent`** (defaulted to `None`), **`Ui::window_bounds`** and
+  **`ParentRef::widget`**, to find where a nested node is.
 - **Apps inside a widget.** `Ui::embed` runs an `App` with its own message type
   in a widget of another app's window, so an app can live in a window of its own
   or in a page of `Tabs`. The `Embedded` it returns sends it messages, reports
@@ -171,6 +180,9 @@
 
 ### Changed
 
+- **`raise` takes the node's whole subtree along** on `xui-canvas` and
+  `xui-d2d`: the node and everything inside it go above every other node of
+  the window, keeping their order. A backend of your own should do the same.
 - **`IconView` raises its selection message only when it changes**: the set
   for `on_selection`, the set or the focused item for `on_select`. Clicking
   the tile that is already the selection, or empty space with nothing
@@ -179,6 +191,10 @@
 
 ### Fixed
 
+- **A raised container is no longer painted over its own children** on
+  `xui-canvas` and `xui-d2d`, where `raise` moved only the container's node.
+- **A tooltip in a nested container is kept inside the window** by its real
+  position, not by its position within the container.
 - **`Tabs::remove_page` drops the widgets of a layout page.** They were kept
   until the container went; the panel is no longer among the returned children.
 - **`xui-d2d` measures centred text.** `measure_text` with a centred style

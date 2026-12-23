@@ -1,4 +1,4 @@
-﻿#![forbid(unsafe_code)]
+#![forbid(unsafe_code)]
 
 //! [`Tooltip`]: a portable hover tooltip.
 //!
@@ -186,8 +186,9 @@ impl<M: 'static> HasText for Tooltip<M> {
     }
 }
 
-/// The popup rectangle: under the target, flipped above it when it would cross
-/// the bottom of the client area, and kept inside the client horizontally.
+/// The popup rectangle, in the coordinates of the container that holds both
+/// the target and the popup: under the target, flipped above it when it would
+/// cross the bottom of the client area, and kept inside the client horizontally.
 fn placed<M: 'static>(ui: &Ui<M>, target: WidgetId, shared: &Shared) -> Option<Rect> {
     let text = shared.text.borrow();
     if text.is_empty() {
@@ -202,7 +203,10 @@ fn placed<M: 'static>(ui: &Ui<M>, target: WidgetId, shared: &Shared) -> Option<R
     let height = (metrics.height + pad * 2).max(1);
 
     let anchor = ui.bounds(target);
-    let client = ui.client_rect();
+    let in_window = ui.window_bounds(target);
+    let client = ui
+        .client_rect()
+        .offset(anchor.left - in_window.left, anchor.top - in_window.top);
     let mut top = anchor.bottom + gap;
     if top + height > client.bottom {
         top = anchor.top - gap - height;

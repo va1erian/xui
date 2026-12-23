@@ -104,6 +104,11 @@ path = "examples/controls/dialog.rs"
 required-features = ["canvas"]
 
 [[example]]
+name = "control_dockarea"
+path = "examples/controls/dockarea.rs"
+required-features = ["canvas"]
+
+[[example]]
 name = "control_edit"
 path = "examples/controls/edit.rs"
 required-features = ["canvas"]

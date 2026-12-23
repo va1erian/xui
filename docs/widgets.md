@@ -297,6 +297,7 @@ to it, destroyed with it) and laid out in its own coordinates.
 | `Panel<M>` | `panel(layout)`, `.plain()` | `set_layout(layout)`; `set_design_mode(bool)` makes the subtree ignore input (form designers; also on `ScrollView`, `Split`, `Tabs`) |
 | `ScrollView<M>` | `scroll(layout)` | the layout is measured at the view's width with no height bound and scrolled as one; `scroll_to(Px)`, `on_scroll(Fn(Px))`, `content_height()` |
 | `Split<M>` | `split(a, b)`, `.stacked()`, `.position(d)`, `.min(a, b)` | `set_layouts(a, b)`, `set_position(Dip)`, `on_moved(Fn(Dip))` |
+| `DockArea<M>` | `dock_area(center).panel(dock_panel(key, title, content))`, `.on_change(msg)` | `set_open(key, bool)`/`is_open(key)`, `dock(key, side, index)`, `float(key, [x, y, w, h])`, `state()`/`restore(&state)`, `reset()` |
 | `Tabs<M>` | `tabs().page(title, layout)` | `add_layout_page`, `remove_page(index)`/`rename_page(index, title)`, `select(index)`/`selected`, `on_change(Fn(usize))`, `on_pull(Fn(usize))` for a tab dragged out of the strip |
 | `Embedded<M, N>` | `build(\|ui\| ui.embed(..))`: an `App` with messages `N` inside the widget | `send(msg)`/`send_now(msg)`, `request_close`, `is_open`, `title`, `on_title`, `on_close` |
 
@@ -310,6 +311,59 @@ ui.root(column().padding(16).child(
     .fill(1),
 ))?;
 ```
+
+#### Dock areas
+
+A `DockArea` is some content in the middle with panels docked at its four sides
+or floating over it. A `dock_panel` starts docked at the left; `.side(..)`
+picks another side, `.floating(x, y)` starts it afloat, `.closed()` starts it
+closed, `.size(width, height)` is its size while floating (a side starts as
+wide as its largest panel, or as tall up to a third of the area) and `.length(..)` is how much of its side
+it takes (`DockLength::Fill`, the default, `Fixed` or `Fit`).
+
+```rust
+let dock: Handle<DockArea<Msg>> = Handle::new();
+ui.root(column().child(
+    dock_area(column().child(canvas.fill(1)))
+        .panel(dock_panel("tools", "Tools", tools).size(120, 200))
+        .panel(dock_panel("layers", "Layers", layers).side(DockSide::Right))
+        .panel(dock_panel("notes", "Notes", notes).floating(220, 250))
+        .on_change(Msg::Rearranged)
+        .bind(&dock)
+        .fill(1),
+))?;
+```
+
+The user can:
+
+- drag a panel by its caption: over a side that has panels, or near an edge
+  that has none, it docks there (a preview shows where), elsewhere it floats,
+  and holding Ctrl keeps it afloat;
+- double-click a caption, or press Enter while it has the focus, to float a
+  docked panel or dock a floating one at its last side;
+- move a floating panel with the arrow keys while its caption has the focus;
+- press Esc to give up a drag of a caption;
+- drag the dividers to resize a side or the panels within it, and the border of
+  a floating panel to resize it (mouse only);
+- click a caption's button to close the panel (mouse only). The app reopens it
+  with `set_open(key, true)`, so offer a menu or button for that.
+
+`on_change` is raised for the user's changes, not for the methods the app
+calls. To keep an arrangement, store what `state()` returns (a `DockState`,
+plain data in design units; xui does not serialize it) and give it to
+`restore` later. Panels are matched by key, so a state saved by an earlier
+version of the app still applies. `set_focus_home(widget)` names the widget that
+gets the keyboard back after mouse work on a caption or divider, such as the
+canvas of a drawing app. `reset()` returns to the arrangement the area
+was created with.
+
+Show a dialog after changing the area, not before: new content inside it, or a
+call that floats a panel, opens a floating one or docks one, can bring the
+floating panels back above everything, the dialog included.
+
+A floating panel is a node of the same window: it stays inside the area and
+cannot be dragged out as a window of its own, and panels are not grouped into
+tabs. `examples/controls/dockarea.rs` is a runnable demo.
 
 ### Status and chrome
 

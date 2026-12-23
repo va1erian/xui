@@ -147,17 +147,19 @@ pub(crate) struct Core<M> {
 impl<M> Core<M> {
     /// A core for `window`, driven by `backend`.
     pub(crate) fn new(backend: Rc<dyn Backend>, window: WindowId) -> Rc<Core<M>> {
-        Core::build(backend, window, None)
+        Core::build(backend, window, Router::new(), None)
     }
 
-    /// A core for an app that lives at `place` in the window of another.
-    fn guest(backend: Rc<dyn Backend>, window: WindowId, place: embed::Place) -> Rc<Core<M>> {
-        Core::build(backend, window, Some(place))
+    /// A core for an app that lives at `place` in the window of `host`.
+    fn guest<H>(host: &Core<H>, place: embed::Place) -> Rc<Core<M>> {
+        let router = Router::inside(&host.router);
+        Core::build(Rc::clone(&host.backend), host.window, router, Some(place))
     }
 
     fn build(
         backend: Rc<dyn Backend>,
         window: WindowId,
+        router: Router,
         place: Option<embed::Place>,
     ) -> Rc<Core<M>> {
         Rc::new(Core {
@@ -168,7 +170,7 @@ impl<M> Core<M> {
             theme: Rc::new(Cell::new(Theme::light())),
             icon: RefCell::new(None),
             design_root: design::DesignScope::root(),
-            router: Router::new(),
+            router,
             on_close: RefCell::new(None),
             on_key: RefCell::new(None),
             on_timer: RefCell::new(None),

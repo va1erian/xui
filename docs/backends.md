@@ -41,7 +41,7 @@ let backend: Rc<dyn Backend> = Rc::new(WinitBackend::new());
 ```
 
 - Nodes are kept in creation order (later draws on top; `raise` moves a node
-  last). Input is hit-tested and translated into the node's own coordinates.
+  last, with everything inside it). Input is hit-tested and translated into the node's own coordinates.
 - DPI comes from the window's `scale_factor` (`round(scale × 96)`). The app is
   built only after the real window exists (`Backend::run_with`), so widgets lay
   out at that scale from the start; when the scale changes later the backend
