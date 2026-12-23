@@ -298,7 +298,8 @@ to it, destroyed with it) and laid out in its own coordinates.
 | `ScrollView<M>` | `scroll(layout)` | the layout is measured at the view's width with no height bound and scrolled as one; `scroll_to(Px)`, `on_scroll(Fn(Px))`, `content_height()` |
 | `Split<M>` | `split(a, b)`, `.stacked()`, `.position(d)`, `.min(a, b)` | `set_layouts(a, b)`, `set_position(Dip)`, `on_moved(Fn(Dip))` |
 | `DockArea<M>` | `dock_area(center).panel(dock_panel(key, title, content))`, `.on_change(msg)` | `set_open(key, bool)`/`is_open(key)`, `dock(key, side, index)`, `float(key, [x, y, w, h])`, `state()`/`restore(&state)`, `reset()` |
-| `Tabs<M>` | `tabs().page(title, layout)` | `add_layout_page`, `remove_page(index)`/`rename_page(index, title)`, `select(index)`/`selected`, `on_change(Fn(usize))` |
+| `Tabs<M>` | `tabs().page(title, layout)` | `add_layout_page`, `remove_page(index)`/`rename_page(index, title)`, `select(index)`/`selected`, `on_change(Fn(usize))`, `on_pull(Fn(usize))` for a tab dragged out of the strip |
+| `Embedded<M, N>` | `build(\|ui\| ui.embed(..))`: an `App` with messages `N` inside the widget | `send(msg)`/`send_now(msg)`, `request_close`, `is_open`, `title`, `on_title`, `on_close` |
 
 ```rust
 ui.root(column().padding(16).child(

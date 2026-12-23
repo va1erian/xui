@@ -75,8 +75,8 @@ impl Watchers {
 #[derive(Default)]
 pub struct Router {
     handlers: RefCell<HashMap<u64, Vec<(Token, Handler)>>>,
-    presses: Watchers,
-    creations: Watchers,
+    presses: Rc<Watchers>,
+    creations: Rc<Watchers>,
     next_token: Cell<Token>,
 }
 
@@ -84,6 +84,17 @@ impl Router {
     /// An empty router.
     pub fn new() -> Router {
         Router::default()
+    }
+
+    /// An empty router for an app embedded in the window `host` routes for.
+    /// They share their watchers: what happens in the app happens inside the
+    /// host's containers too.
+    pub(crate) fn inside(host: &Router) -> Router {
+        Router {
+            presses: Rc::clone(&host.presses),
+            creations: Rc::clone(&host.creations),
+            ..Router::default()
+        }
     }
 
     /// Allocates a token unique within this router.
@@ -154,6 +165,11 @@ impl Router {
                 .fold(false, |used, (_, handler)| handler(event) || used),
             None => false,
         }
+    }
+
+    /// Whether `id` has a handler here.
+    pub(crate) fn knows(&self, id: WidgetId) -> bool {
+        self.handlers.borrow().contains_key(&id.raw())
     }
 
     /// Whether no handler and no watcher is registered.

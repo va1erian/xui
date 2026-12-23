@@ -160,6 +160,11 @@ impl Driver {
         drop(entries);
     }
 
+    /// Gives up the timer ticking the frames, for its owner to stop.
+    pub(crate) fn take_timer(&self) -> Option<TimerId> {
+        self.fallback.take()
+    }
+
     /// Advances one frame: latches the time, steps and repaints what is
     /// moving, and asks for the next frame while anything still is.
     pub(crate) fn frame(&self, backend: &dyn Backend, window: WindowId) {

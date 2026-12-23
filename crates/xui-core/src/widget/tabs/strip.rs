@@ -112,7 +112,9 @@ pub(super) fn paint_strip<M>(s: &Shared<M>, canvas: &mut dyn Canvas, theme: Them
         } else if s.hover.get() == Some(index) {
             canvas.fill_rect(rect, theme.hover);
         }
-        let color = if selected {
+        let color = if s.pull.leaving() == Some(index) {
+            theme.text_disabled
+        } else if selected {
             theme.text
         } else {
             theme.text_secondary
@@ -143,13 +145,23 @@ pub(super) fn paint_strip<M>(s: &Shared<M>, canvas: &mut dyn Canvas, theme: Them
     );
 }
 
-/// Handles strip input: hover highlights, a click selects.
+/// Handles strip input: hover highlights, a click selects, a drag pulls out.
 pub(super) fn strip_event<M: 'static>(s: &Rc<Shared<M>>, ui: &Ui<M>, event: &Event) -> Option<M> {
     if ui.is_design_mode() && event.is_input() {
         return None;
     }
     match event {
-        Event::MouseMove { x, .. } => {
+        Event::MouseDown {
+            x,
+            button: MouseButton::Left,
+            ..
+        } => {
+            if let Some(index) = tab_at(s, *x) {
+                s.pull.press(ui, s, index);
+            }
+        }
+        Event::MouseMove { x, y, .. } => {
+            s.pull.drag(ui, s, *y);
             let hover = tab_at(s, *x);
             if s.hover.get() != hover {
                 s.hover.set(hover);
@@ -166,10 +178,14 @@ pub(super) fn strip_event<M: 'static>(s: &Rc<Shared<M>>, ui: &Ui<M>, event: &Eve
             button: MouseButton::Left,
             ..
         } => {
+            if let Some(index) = s.pull.release(ui, s) {
+                return s.pull.message(index);
+            }
             if let Some(index) = tab_at(s, *x) {
                 choose(ui, s, index);
             }
         }
+        Event::CaptureChanged => s.pull.cancel(ui, s),
         _ => {}
     }
     None

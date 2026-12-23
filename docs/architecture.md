@@ -130,6 +130,17 @@ returns a `WindowHandle` (`send`, `close`, `set_title`, `native`, `capture`).
 `Ui::open_modal` disables the opener, blocks on `Backend::run_modal`, and
 returns the value the child passed to `Ui::close_with_result`.
 
+`Ui::embed` runs an `App` with its own `Msg` inside a widget instead. To the
+guest that widget is the window: its root layout fills it, its menus and dialogs
+are its nodes, `set_window_title` and `close` reach the host through
+`Embedded::on_title` and `on_close`. The backend knows only the real window, so
+the host's runtime forwards wakes, frames and DPI changes to its guests, a timer
+to the app that started it, and the events of a node to the app that owns it. A
+key is offered to the shortcuts of the app it was typed in first, then outwards.
+A node cannot change windows; an app that moves between a tab and a window
+closes in one and is built again in the other from its state (the `embed`
+example).
+
 ## Layout
 
 `xui-core`'s layout module is **pure arithmetic, not an engine**: `Insets`,

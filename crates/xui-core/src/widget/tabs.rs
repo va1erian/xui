@@ -6,9 +6,10 @@
 //! registered with [`Tabs::page`]. The selected page's children fill the page
 //! area below the strip; every other page's children are hidden, so they take
 //! no space and cannot receive focus. [`Tabs::on_change`] maps a selection to
-//! the app's message.
+//! the app's message, and [`Tabs::on_pull`] a tab dragged out of the strip.
 
 mod pages;
+mod pull;
 mod slide;
 mod strip;
 #[cfg(test)]
@@ -17,6 +18,7 @@ mod tests;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use self::pull::Pull;
 use self::slide::Slide;
 use self::strip::{Underline, paint_strip, select_tab, strip_event};
 use super::Panel;
@@ -57,6 +59,8 @@ struct Shared<M: 'static> {
     underline: Underline,
     /// The scroll from the previous page to the selected one.
     slide: Slide,
+    /// The drag that takes a tab out of the strip.
+    pull: Pull<M>,
     on_change: ChangeMapper<M>,
 }
 
@@ -90,6 +94,7 @@ impl<M: 'static> Tabs<M> {
             hover: Cell::new(None),
             underline: Underline::new(),
             slide: Slide::new(),
+            pull: Pull::new(),
             on_change: RefCell::new(None),
         });
         {
@@ -158,7 +163,9 @@ impl<M: 'static> Tabs<M> {
     }
 
     /// Removes the page at `index` and returns its children (now hidden), so
-    /// the caller can destroy them; `None` when `index` is out of range.
+    /// the caller can destroy them; `None` when `index` is out of range. The
+    /// widgets of a page added with [`Tabs::add_layout_page`] are the
+    /// container's own: they are dropped here and not returned.
     ///
     /// The selection follows the page it was on: removing an earlier page
     /// shifts it down, and removing the selected page selects the page that
@@ -185,7 +192,7 @@ impl<M: 'static> Tabs<M> {
         }
         s.hover.set(None);
         relayout(&self.scoped, s);
-        Some(children)
+        Some(self.drop_layouts(children))
     }
 
     /// Renames the page at `index`; `false` when `index` is out of range.

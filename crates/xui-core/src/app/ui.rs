@@ -56,6 +56,11 @@ impl<M: 'static> Ui<M> {
         }
     }
 
+    /// The state behind the window.
+    pub(super) fn core(&self) -> &Rc<Core<M>> {
+        &self.core
+    }
+
     /// The window this handle drives.
     pub fn window(&self) -> crate::backend::WindowId {
         self.core.window()
@@ -63,6 +68,10 @@ impl<M: 'static> Ui<M> {
 
     /// Replaces the title of this handle's own top-level window.
     pub fn set_window_title(&self, title: &str) {
+        if let Some(place) = self.core.place() {
+            place.set_title(title);
+            return;
+        }
         self.core
             .backend()
             .set_window_title(self.core.window(), title);
@@ -207,8 +216,12 @@ impl<M: 'static> Ui<M> {
         self.core.backend().dpi(self.core.window())
     }
 
-    /// The window's client area, in device pixels.
+    /// The window's client area, in device pixels: for an app made by
+    /// [`Ui::embed`], the widget it fills.
     pub fn client_rect(&self) -> Rect {
+        if let Some(place) = self.core.place() {
+            return Rect::from_size(self.core.backend().bounds(place.node()).size());
+        }
         self.core.backend().client_rect(self.core.window())
     }
 
@@ -225,18 +238,24 @@ impl<M: 'static> Ui<M> {
 
     /// Applies `theme` to the window and its nodes.
     pub fn set_theme(&self, theme: Theme) {
-        self.core.theme().set(theme);
-        self.core.invalidate_layout();
+        self.core.adopt_theme(theme);
+        if let Some(place) = self.core.place() {
+            self.core.backend().invalidate(place.node());
+            return;
+        }
         self.core.backend().set_theme(self.core.window(), &theme);
     }
 
     /// Starts a repeating timer.
     pub fn set_timer(&self, millis: u32) -> TimerId {
-        self.core.backend().set_timer(self.core.window(), millis)
+        let timer = self.core.backend().set_timer(self.core.window(), millis);
+        self.core.timers.borrow_mut().push(timer);
+        timer
     }
 
     /// Stops a timer.
     pub fn kill_timer(&self, id: TimerId) {
+        self.core.timers.borrow_mut().retain(|timer| *timer != id);
         self.core.backend().kill_timer(self.core.window(), id);
     }
 
@@ -298,6 +317,10 @@ impl<M: 'static> Ui<M> {
 
     /// Closes the window.
     pub fn close(&self) {
+        if let Some(place) = self.core.place() {
+            place.close();
+            return;
+        }
         secondary::mark_closed(self.core.window());
         self.core.backend().close_window(self.core.window());
     }

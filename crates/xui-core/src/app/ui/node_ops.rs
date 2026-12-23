@@ -18,7 +18,8 @@ impl<M: 'static> Ui<M> {
     /// Creates a node from `spec`, parented to the container this handle is
     /// scoped to, or to the window.
     pub fn create_node(&self, spec: &NodeSpec) -> Result<WidgetId> {
-        match self.parent {
+        let place = self.core.place().map(|place| place.node());
+        match self.parent.or(place) {
             Some(parent) => self.create_child(parent, spec),
             None => {
                 let window = ParentRef::Window(self.core.window());
@@ -224,15 +225,18 @@ impl<M: 'static> Ui<M> {
     }
 
     /// A node's current bounds, in device pixels, in the window's client area
-    /// whatever containers it is nested in.
+    /// whatever containers it is nested in. In an embedded app, that is the
+    /// client area of the app itself.
     pub fn window_bounds(&self, id: WidgetId) -> Rect {
         let backend = self.core.backend();
         let mut bounds = backend.bounds(id);
-        let mut inside = backend.parent(id);
+        let window = self.core.place().map(|place| place.node());
+        let within = |id| backend.parent(id).filter(|parent| Some(*parent) != window);
+        let mut inside = within(id);
         while let Some(parent) = inside {
             let origin = backend.bounds(parent);
             bounds = bounds.offset(origin.left, origin.top);
-            inside = backend.parent(parent);
+            inside = within(parent);
         }
         bounds
     }

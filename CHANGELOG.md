@@ -13,6 +13,12 @@
   and panels are not tabbed. See `examples/controls/dockarea.rs`.
 - **`Backend::parent`** (defaulted to `None`), **`Ui::window_bounds`** and
   **`ParentRef::widget`**, to find where a nested node is.
+- **Apps inside a widget.** `Ui::embed` runs an `App` with its own message type
+  in a widget of another app's window, so an app can live in a window of its own
+  or in a page of `Tabs`. The `Embedded` it returns sends it messages, reports
+  its title and its closing, and drops it. See the `embed` example.
+- **Tabs can be pulled out.** `Tabs::on_pull` (and `tabs().on_pull(..)`) reports
+  a tab dragged out of the strip.
 - **An animation driver.** `motion::Animated` is a value that eases to its
   latest target and can be turned round mid-flight; `Ui::animate` (and
   `animate_with`, which also runs a closure per frame) starts one and repaints
@@ -189,6 +195,8 @@
   `xui-canvas` and `xui-d2d`, where `raise` moved only the container's node.
 - **A tooltip in a nested container is kept inside the window** by its real
   position, not by its position within the container.
+- **`Tabs::remove_page` drops the widgets of a layout page.** They were kept
+  until the container went; the panel is no longer among the returned children.
 - **`xui-d2d` measures centred text.** `measure_text` with a centred style
   returned a width of 0, so a `Toolbar` on Direct2D drew no labels beside its
   icons. The alignment no longer takes part in measuring.
