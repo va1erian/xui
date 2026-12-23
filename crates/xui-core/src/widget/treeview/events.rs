@@ -220,11 +220,20 @@ impl<M: 'static> Input<M> {
                 };
                 if let Some(index) = target {
                     let id = self.state.borrow().rows[index].id;
-                    if selected != Some(id) {
+                    let changed = selected != Some(id);
+                    if changed {
                         self.selected.set(Some(id));
                         self.ui.invalidate(self.id);
                     }
                     self.scroll_selection_into_view();
+                    if changed {
+                        return self
+                            .mappers
+                            .select
+                            .borrow()
+                            .as_ref()
+                            .and_then(|map| map(id));
+                    }
                 }
                 None
             }

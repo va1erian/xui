@@ -38,6 +38,7 @@ pub struct ColorField<M: 'static> {
     dragging: Rc<Cell<bool>>,
     on_change: Mapper<M>,
     on_commit: Mapper<M>,
+    on_nudge: Mapper<M>,
 }
 
 /// The two overlays that turn a solid hue into the SV square, cached per size.
@@ -94,6 +95,7 @@ impl<M: 'static> ColorField<M> {
         let dragging = Rc::new(Cell::new(false));
         let on_change: Mapper<M> = Rc::new(RefCell::new(None));
         let on_commit: Mapper<M> = Rc::new(RefCell::new(None));
+        let on_nudge: Mapper<M> = Rc::new(RefCell::new(None));
 
         {
             let hsv = Rc::clone(&hsv);
@@ -126,6 +128,7 @@ impl<M: 'static> ColorField<M> {
             let dragging = Rc::clone(&dragging);
             let on_change = Rc::clone(&on_change);
             let on_commit = Rc::clone(&on_commit);
+            let on_nudge = Rc::clone(&on_nudge);
             let ui = ui.clone();
             let id = control.id();
             control.on_events(move |event| {
@@ -206,6 +209,12 @@ impl<M: 'static> ColorField<M> {
                         let changed = new != old;
                         hsv.set(new);
                         commit = true;
+                        if changed
+                            && let Some(mapper) = on_nudge.borrow().clone()
+                            && let Some(message) = mapper(new)
+                        {
+                            ui.emit(message);
+                        }
                         changed
                     }
                     _ => return None,
@@ -229,6 +238,7 @@ impl<M: 'static> ColorField<M> {
             dragging,
             on_change,
             on_commit,
+            on_nudge,
         })
     }
 
@@ -241,6 +251,13 @@ impl<M: 'static> ColorField<M> {
     /// Maps a committed colour (mouse-up or a key) to the app's message.
     pub fn on_commit(self, mapper: impl Fn(Hsv) -> Option<M> + 'static) -> ColorField<M> {
         *self.on_commit.borrow_mut() = Some(Rc::new(mapper));
+        self
+    }
+
+    /// Maps a key that moved the colour, raised ahead of the commit, for a host
+    /// whose change message must cover keys too.
+    pub(crate) fn on_nudge(self, mapper: impl Fn(Hsv) -> Option<M> + 'static) -> ColorField<M> {
+        *self.on_nudge.borrow_mut() = Some(Rc::new(mapper));
         self
     }
 

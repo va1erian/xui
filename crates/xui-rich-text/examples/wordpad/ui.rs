@@ -12,7 +12,7 @@ use xui_core::arrange::{
     Build, Entry, Handle, Layout, LayoutExt, build as create, button, column, combo_box, row,
     spacer, status_bar, toggle_button, toolbar,
 };
-use xui_core::backend::Result;
+use xui_core::backend::{Result, WidgetId};
 use xui_core::geometry::Rect;
 use xui_core::layout::Insets;
 use xui_core::widget::{
@@ -169,6 +169,11 @@ impl Tools {
                 spacer(),
                 tipped(page_view, tips, "Page view").width(ICON_WIDTH),
             ))
+    }
+
+    /// The block, size and wrap pickers' nodes.
+    pub fn picker_ids(&self) -> [WidgetId; 3] {
+        [&self.block, &self.size, &self.wrap].map(|picker| picker.get().id())
     }
 
     /// Shows `s` in the controls; a mixed attribute shows as off.
