@@ -318,6 +318,9 @@ impl<M: 'static> Shared<M> {
             self.ui.raise(panels[*panel].frame);
         }
         self.raised.replace(floating);
+        // They are over everything now, the panels that float in an area
+        // around this one included.
+        self.ui.tell_covered(self.id);
     }
 
     /// Ends the drag in progress and gives the pointer back. The drag is gone

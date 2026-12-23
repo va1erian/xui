@@ -34,10 +34,19 @@ impl<M: 'static> Ui<M> {
         let id = backend.create(ParentRef::Widget(parent), spec)?;
         // A popup belongs over everything.
         if !spec.popup {
+            self.tell_covered(id);
+        }
+        Ok(id)
+    }
+
+    /// Tells the containers `id` is in, whatever app they belong to, that it
+    /// now lies over what they hold.
+    pub(crate) fn tell_covered(&self, id: WidgetId) {
+        let backend = self.core.backend();
+        if let Some(parent) = backend.parent(id) {
             let creations = self.core.router().creations();
             creations.tell(parent, |id| backend.parent(id));
         }
-        Ok(id)
     }
 
     /// Destroys a node and every node inside it, and forgets its event mapper.

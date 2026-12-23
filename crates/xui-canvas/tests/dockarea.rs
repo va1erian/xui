@@ -334,3 +334,37 @@ fn content_created_later_goes_under_the_panels_that_float() {
         assert_eq!(window.take_log(), pressed);
     });
 }
+
+#[test]
+fn an_area_inside_another_stays_under_the_panels_that_float_outside_it() {
+    run(|stage, window| {
+        let inner = Handle::<DockArea<Msg>>::new();
+        let float = |key: &'static str, x: f32| {
+            let press = button(key).on_click(Msg::Pressed(key)).fill(1);
+            dock_panel(key, key, column().child(press))
+                .floating(x, 60.0)
+                .size(160, 200)
+        };
+        let area = dock_area(column())
+            .panel(float("behind", 100.0))
+            .panel(float("front", 160.0))
+            .bind(&inner);
+        let center = column().child(area.fill(1));
+        window.center.get().set_layout(center).expect("an area");
+        let dock = window.dock.get();
+        dock.float("tools", [Dip(180.0), Dip(100.0), Dip(140.0), Dip(120.0)]);
+        stage.emit(Msg::Rearranged);
+        window.take_log();
+        let tools = window.button(stage, 0);
+
+        // The inner panel behind the other one comes up, but no further.
+        stage.click(130, 200);
+        click(stage, tools);
+        assert_eq!(window.take_log(), ["behind", "tools"].map(Msg::Pressed));
+        inner.get().set_open("front", true);
+        stage.emit(Msg::Rearranged);
+        window.take_log();
+        click(stage, tools);
+        assert_eq!(window.take_log(), [Msg::Pressed("tools")]);
+    });
+}
