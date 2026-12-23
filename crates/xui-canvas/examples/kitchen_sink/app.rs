@@ -128,7 +128,12 @@ impl AppTrait for App {
             Msg::Navigate(page) => {
                 let page = page.min(self.pages.len().saturating_sub(1));
                 self.show_page(page, ui);
-                self.nav.get().select(Some(PAGE_TO_ROW[page]));
+                // Several rows share a page: moving the selection off one of
+                // them would stop the arrow keys at the first.
+                let nav = self.nav.get();
+                if nav.selected().map(page_for_row) != Some(page) {
+                    nav.select(Some(PAGE_TO_ROW[page]));
+                }
                 self.note(&format!("page {}", page + 1));
             }
             Msg::Select(rows) => {

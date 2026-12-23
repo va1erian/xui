@@ -177,7 +177,8 @@
   changed the selection without calling `on_select`, so an app showed one choice
   and acted on another; so did Up, Down, Home and End in a `TreeView`. Each real
   change now raises it once. A combo box choice, by key or click, also updates
-  the field node's text.
+  the field node's text. An app that moves the focus or re-selects inside
+  `on_select` now does so on each arrow key.
 - **`ColorPanel::on_change` hears keyboard nudges** on the colour field and the
   hue slider, which raised only `on_commit`.
 - **Every one-line body `Label` now paints vertically centred in its box**,

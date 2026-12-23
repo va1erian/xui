@@ -76,6 +76,17 @@ pub fn format(app: &mut Wordpad, command: Command) {
     }
 }
 
+/// Runs a picker's command. A picker that has the keyboard, so is being arrowed
+/// through, keeps it; after a mouse pick it goes back to the text.
+pub fn picked(app: &mut Wordpad, ui: &mut Ui<Msg>, command: impl FnOnce(&mut Wordpad)) {
+    let pickers = app.tools.picker_ids();
+    let keyboard = ui.focus_holder().filter(|id| pickers.contains(id));
+    command(app);
+    if let Some(picker) = keyboard {
+        ui.focus(picker);
+    }
+}
+
 pub fn block(app: &mut Wordpad, index: usize) {
     let kind = match index {
         1..=3 => BlockKind::Heading(index as u8),

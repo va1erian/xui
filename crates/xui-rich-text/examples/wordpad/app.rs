@@ -143,14 +143,14 @@ impl App for Wordpad {
                 commands::refresh_pages(self);
             }
             Msg::Link(url) => self.status.set_text(0, &url),
-            Msg::Block(index) => commands::block(self, index),
-            Msg::Size(index) => commands::size(self, index),
+            Msg::Block(index) => commands::picked(self, ui, |app| commands::block(app, index)),
+            Msg::Size(index) => commands::picked(self, ui, |app| commands::size(app, index)),
             Msg::Toggle(mark) => commands::toggle(self, mark),
             Msg::Align(align) => commands::align(self, align),
             Msg::List(kind) => commands::list(self, kind),
             Msg::Indent => commands::format(self, xui_rich_text::edit::Command::Indent),
             Msg::Outdent => commands::format(self, xui_rich_text::edit::Command::Outdent),
-            Msg::Wrap(index) => commands::wrap(self, index),
+            Msg::Wrap(index) => commands::picked(self, ui, |app| commands::wrap(app, index)),
             Msg::Table(action) => commands::table(self, action),
             Msg::Dialog(action) => commands::dialog(self, ui, action),
             Msg::PickerClosed => commands::picker_closed(self),

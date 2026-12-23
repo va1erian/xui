@@ -422,3 +422,21 @@ fn keyboard_nudges_raise_on_change_as_a_drag_does() {
     rt.deliver(WidgetId::NONE, &Event::Wake);
     assert!(log.borrow().is_empty());
 }
+
+#[test]
+fn a_keyboard_nudge_raises_change_then_commit() {
+    let (_backend, core, ui) = setup();
+    let panel = ColorPanel::new(&ui, Rect::new(0, 0, 320, 320))
+        .unwrap()
+        .with_color(Color::rgb(0x80, 0x40, 0x40))
+        .on_change(|_| Some(1))
+        .on_commit(|_| Some(2));
+    let log = Rc::default();
+    let rt = runtime(core, &log);
+    for id in [panel.field.id(), panel.hue.id()] {
+        log.borrow_mut().clear();
+        rt.deliver(id, &key(Key::RIGHT, false));
+        rt.deliver(WidgetId::NONE, &Event::Wake);
+        assert_eq!(*log.borrow(), vec![1, 2]);
+    }
+}
