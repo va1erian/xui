@@ -89,3 +89,32 @@ fn a_guest_that_chose_its_theme_keeps_it_when_the_system_changes() {
     assert_eq!(free.borrow().as_ref().unwrap().get(), Theme::nightfall());
     assert_eq!(chose.borrow().as_ref().unwrap().get(), Theme::midnight());
 }
+
+#[test]
+fn a_window_a_guest_opens_takes_after_the_host() {
+    for embed_first in [true, false] {
+        let (backend, _window, _runtime, ui) = attached();
+        let opened = Rc::new(RefCell::new(None));
+        let embed = || {
+            let slot = Rc::clone(&opened);
+            ui.embed(move |guest| {
+                *slot.borrow_mut() = Some(guest.clone());
+                Idle
+            })
+            .unwrap()
+        };
+        let early = embed_first.then(embed);
+        ui.set_theme(Theme::midnight());
+        let _guest = early.unwrap_or_else(embed);
+        let guest = opened.borrow().clone().unwrap();
+        let child = guest
+            .open_window(PlatformSpec::new("child"), |_| Idle)
+            .unwrap();
+        backend.change_system_theme(child.window(), Theme::daylight());
+        assert_eq!(
+            backend.window_theme(child.window()),
+            Some(Theme::midnight()),
+            "embedded first: {embed_first}"
+        );
+    }
+}

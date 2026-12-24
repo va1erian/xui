@@ -217,15 +217,21 @@
   else the selected one, not both.
 - **A combo box's list stays inside the window.** A list too long for the space
   below opens on the side with more room and scrolls with the wheel and the
-  arrow keys.
+  arrow keys. It shows at least one row, even where none fits. A box without
+  items no longer opens.
 - **The keyboard focus returns after a menu.** A command, `Esc` or `Menu::close`
   gives it back to the widget that had it, before the message is raised; it used
-  to stay on the hidden menu.
+  to stay on the hidden menu. So does a dismissal that moves the focus nowhere:
+  a press on bare window, or the window losing the activation.
 - **A modal window is owned by its opener** on `D2dBackend`: it stays above it,
-  has no task bar button of its own, and the opener is enabled again before the
+  has no task bar or minimise button of its own, and the opener is enabled again before the
   modal is destroyed, so another application is not activated.
-- **`xui-d2d` input:** Tab no longer leaves an open dialog or reaches a disabled
-  or covered widget, and a handled Alt shortcut no longer beeps.
+- **`xui-d2d` input:** Tab no longer leaves an open dialog or reaches a widget
+  that is disabled, covered or scrolled out of view, as on `xui-canvas`, and a
+  handled Alt shortcut no longer beeps.
+- **A key that `Ui::on_key` maps counts as handled**: `WidgetHost::deliver`
+  returns `true` for it, so `D2dBackend` keeps it from Windows. Mapping Alt+F4
+  or Alt+Space therefore replaces the system's action.
 - **`xui-d2d` painting:** a drawing error that persists no longer repaints for
   ever, unchanged and hidden nodes are no longer repainted, and text
   measurements are cached.

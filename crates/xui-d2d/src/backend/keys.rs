@@ -105,11 +105,17 @@ fn traversal(key: Key, modifiers: Modifiers) -> Option<bool> {
 /// Whether the `WM_SYSCHAR` that `TranslateMessage` posted behind a system key
 /// is to be swallowed: it is when the key was handled, or `DefWindowProc` beeps
 /// for it. An unhandled one must reach it, which opens the system menu for
-/// Alt+Space.
+/// Alt+Space. A character that comes while its key is still being handled was
+/// read by a loop the handler runs (a modal window), so the key was handled.
 #[derive(Default)]
 pub(super) struct SysChar(Cell<bool>);
 
 impl SysChar {
+    /// Notes that a key message is about to be handled.
+    pub(super) fn before_key(&self, message: u32) {
+        self.0.set(message == WM_SYSKEYDOWN);
+    }
+
     /// Records the outcome of a key message, and returns it. Every key message
     /// replaces the last one's, as not every system key is followed by a
     /// character (Alt+F5, Alt alone).
@@ -166,6 +172,15 @@ mod tests {
         assert_eq!(state.character(), None, "once");
         assert_eq!(state.after_key(WM_SYSKEYDOWN, None), None);
         assert_eq!(state.character(), None, "Alt+Space reaches Windows");
+    }
+
+    #[test]
+    fn a_character_read_while_its_key_is_handled_is_swallowed() {
+        let state = SysChar::default();
+        state.before_key(WM_SYSKEYDOWN);
+        assert_eq!(state.character(), Some(0), "a modal loop in the handler");
+        state.before_key(WM_KEYDOWN);
+        assert_eq!(state.character(), None);
     }
 
     #[test]

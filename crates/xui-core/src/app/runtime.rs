@@ -90,15 +90,17 @@ impl<A: App> Runtime<A> {
     }
 
     /// Offers `event` to the app: shortcuts first, then window-level events,
-    /// then the target's widget mapper. Returns whether it was handled.
+    /// then the target's widget mapper. Returns whether any of them handled it,
+    /// so a backend can keep a claimed key from the platform.
     pub(crate) fn deliver(&self, target: WidgetId, event: &Event) -> bool {
         // Shortcuts are offered to the app before the focused widget, so a menu
         // accelerator (Ctrl+N) works wherever focus sits. The event still goes to
         // the widget, so the mapper must leave the widget's own keys alone.
-        if let Event::KeyDown { key, modifiers, .. } = event {
-            self.shortcut(target, *key, *modifiers);
-        }
-        self.dispatch(target, event)
+        let claimed = match event {
+            Event::KeyDown { key, modifiers, .. } => self.shortcut(target, *key, *modifiers),
+            _ => false,
+        };
+        self.dispatch(target, event) || claimed
     }
 
     /// Offers a key typed at `target` to the shortcuts of the embedded app

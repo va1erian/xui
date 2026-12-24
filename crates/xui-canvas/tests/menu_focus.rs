@@ -402,3 +402,12 @@ fn a_box_in_a_container_gets_the_focus_back() {
     .expect("the offscreen app ran");
     assert!(ran.get(), "the script ran");
 }
+
+#[test]
+fn a_press_on_bare_window_gives_the_focus_back() {
+    session(|s| {
+        s.open_from_the_box();
+        s.click((310, 230));
+        s.assert_back_in_the_box();
+    });
+}

@@ -79,6 +79,8 @@ pub(crate) trait Guest {
     fn pass(&self, target: WidgetId, event: &Event);
     /// Follows the host's theme.
     fn follow_theme(&self, theme: Theme);
+    /// Stops following the system's theme, as the host chose one.
+    fn pin_theme(&self);
     /// Follows the system's theme, unless the guest chose its own.
     fn follow_system_theme(&self, theme: Theme);
     /// Runs the layout passes the last event asked for.
@@ -106,6 +108,10 @@ impl<A: App> Guest for Runtime<A> {
 
     fn follow_theme(&self, theme: Theme) {
         self.core().adopt_theme(theme);
+    }
+
+    fn pin_theme(&self) {
+        self.core().pin_theme();
     }
 
     fn follow_system_theme(&self, theme: Theme) {
@@ -147,6 +153,9 @@ impl<M: 'static> Ui<M> {
         let core: Rc<Core<B::Msg>> = Core::guest(host, place);
         core.set_icon(host.icon());
         core.theme().set(host.theme().get());
+        if host.theme_pinned() {
+            core.pin_theme();
+        }
         let mut ui = Ui::new(Rc::clone(&core));
         let app = core.building(|| make(&mut ui));
         let runtime = Runtime::new(Rc::clone(&core), app, false);

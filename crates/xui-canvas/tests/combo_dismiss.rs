@@ -150,6 +150,18 @@ fn a_press_on_a_row_chooses_it_and_the_next_key_goes_to_the_box() {
 }
 
 #[test]
+fn a_press_on_bare_window_after_a_row_click_leaves_the_keys_to_the_box() {
+    session(|s| {
+        s.click(FIELD);
+        s.click(SECOND_ROW);
+        s.click(BARE);
+        assert_eq!(s.holder(), Some(s.combo.id()));
+        s.key(Key::DOWN);
+        assert_eq!(*s.chosen.borrow(), [1, 2]);
+    });
+}
+
+#[test]
 fn tab_after_a_row_click_returns_to_the_box() {
     session(|s| {
         s.click(FIELD);

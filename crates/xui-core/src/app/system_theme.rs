@@ -13,9 +13,12 @@ impl<M> Core<M> {
     }
 
     /// Records that the app chose its theme, so the system's no longer
-    /// replaces it.
+    /// replaces it, here or in the guests, which show the host's.
     pub(crate) fn pin_theme(&self) {
         self.theme_pinned.set(true);
+        for guest in self.guests() {
+            guest.pin_theme();
+        }
     }
 
     /// Whether the app chose its theme.

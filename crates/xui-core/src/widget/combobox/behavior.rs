@@ -45,7 +45,8 @@ pub(super) fn set_open<M: 'static>(
     s: &Shared<M>,
     want: bool,
 ) {
-    if want == s.open.get() {
+    // An empty box has no list to show.
+    if want == s.open.get() || (want && s.items.is_empty()) {
         return;
     }
     if want {
@@ -79,15 +80,22 @@ fn hide<M: 'static>(ui: &Ui<M>, (field, popup): (WidgetId, WidgetId), s: &Shared
 
 /// Closes the list because it or the field lost the focus, unless the focus
 /// only moved between the two: a press on a row or on the field moves it before
-/// the press itself arrives. When the press took the focus nowhere (bare
-/// window), the field gets it back, so typing carries on in the box.
-fn dismiss<M: 'static>(ui: &Ui<M>, (field, popup): (WidgetId, WidgetId), s: &Shared<M>) {
+/// the press itself arrives. When the list lost the focus to nothing (a press
+/// on bare window, the window losing the activation), the field gets it, so
+/// the keys carry on in the box. That holds for a list a row press has closed
+/// too: it keeps the focus until then.
+fn dismiss<M: 'static>(
+    ui: &Ui<M>,
+    (field, popup): (WidgetId, WidgetId),
+    s: &Shared<M>,
+    lost: WidgetId,
+) {
     let holder = ui.focus_holder();
-    if !s.open.get() || holder == Some(field) || holder == Some(popup) {
+    if holder == Some(field) || holder == Some(popup) {
         return;
     }
     set_open(ui, (field, popup), s, false);
-    if holder.is_none() {
+    if holder.is_none() && lost == popup && ui.is_reachable(field) {
         ui.focus(field);
     }
 }
@@ -253,7 +261,7 @@ pub(super) fn field_event<M: 'static>(
     event: &Event,
 ) -> Option<M> {
     if matches!(event, Event::KillFocus) {
-        dismiss(ui, (field, popup), s);
+        dismiss(ui, (field, popup), s, field);
         return None;
     }
     if (ui.is_design_mode() && event.is_input()) || !s.enabled.get() {
@@ -277,7 +285,8 @@ pub(super) fn field_event<M: 'static>(
 ///
 /// A row press leaves the focus on the closed list rather than the field, so an
 /// `on_select` handler can tell it from arrowing the closed box, which holds
-/// the focus. The next key moves it to the field.
+/// the focus. The next key moves it to the field, and so does losing it to
+/// nothing (see [`dismiss`]).
 pub(super) fn popup_event<M: 'static>(
     s: &Shared<M>,
     ui: &Ui<M>,
@@ -286,7 +295,7 @@ pub(super) fn popup_event<M: 'static>(
     event: &Event,
 ) -> Option<M> {
     if matches!(event, Event::KillFocus) {
-        dismiss(ui, (field, popup), s);
+        dismiss(ui, (field, popup), s, popup);
         return None;
     }
     if (ui.is_design_mode() && event.is_input()) || !s.enabled.get() {

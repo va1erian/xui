@@ -89,11 +89,20 @@ pub(super) fn close_and_return<M: 'static>(rt: &Runtime<M>) {
 
 /// Closes the menu because a popup or the bar lost the keyboard focus, unless
 /// it went to another of the menu's own nodes (a press on the bar, or on a
-/// parent level while a submenu holds it) or the menu moved it itself. The
-/// focus stays where it went.
+/// parent level while a submenu holds it) or the menu moved it itself.
+///
+/// The focus stays where it went. If it went nowhere (a press on bare window,
+/// the window losing the activation), the node that had it before gets it back.
 pub(super) fn dismiss<M: 'static>(rt: &Runtime<M>) {
     if rt.moving_focus.get() || rt.ui.focus_holder().is_some_and(|id| owns(rt, id)) {
         return;
     }
+    let was_open = !rt.open.borrow().is_empty();
     close_all(rt);
+    if was_open
+        && rt.ui.focus_holder().is_none()
+        && let Some(home) = rt.return_focus.get().filter(|id| rt.ui.is_reachable(*id))
+    {
+        focus_node(rt, home);
+    }
 }

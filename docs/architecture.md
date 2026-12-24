@@ -42,7 +42,8 @@ the platform (winit + softbuffer/tiny-skia · Win32 + Direct2D/DirectWrite · a 
 - **Lifecycle** — `init` (idempotent, default no-op), `run` (pump until `quit`),
   `run_with` (build the app once the window is live, then pump; see below),
   `quit`, `wake`/`waker` (a `Send + Sync` cross-thread wake), `set_event_sink`.
-- **Windows** — `open_window`, `close_window`, `set_window_title`,
+- **Windows** — `open_window`, `open_modal_window` (owned by its opener where the
+  platform can), `close_window`, `set_window_title`,
   `set_window_icon`, `set_window_enabled` (make a modal owner inert),
   `file_dialog` (a native picker, or `Declined`), `native_window`,
   `capture`, `run_modal`, `minimize`, `toggle_maximize`, `is_maximized`,

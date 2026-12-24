@@ -138,6 +138,7 @@ impl Shared {
                 Some(0)
             }
             WM_KEYDOWN | WM_SYSKEYDOWN => {
+                self.sys_char.before_key(msg.id);
                 let result = self.key_down(window, msg, msg.id == WM_SYSKEYDOWN);
                 self.sys_char.after_key(msg.id, result)
             }

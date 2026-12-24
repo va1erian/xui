@@ -176,15 +176,11 @@ impl Tools {
         [&self.block, &self.size, &self.wrap].map(|picker| picker.get().id())
     }
 
-    /// The picker that has the keyboard, on its box (`holder`) or its open
+    /// Whether a picker has the keyboard, on its box (`holder`) or its open
     /// list; a mouse pick closes the list before its message arrives.
-    pub fn arrowed_picker(&self, holder: Option<WidgetId>) -> Option<WidgetId> {
+    pub fn is_arrowed(&self, holder: Option<WidgetId>) -> bool {
         let open = [&self.block, &self.size, &self.wrap].map(|picker| picker.get().is_open());
-        self.picker_ids()
-            .into_iter()
-            .zip(open)
-            .find(|(id, open)| *open || holder == Some(*id))
-            .map(|(id, _)| id)
+        open.contains(&true) || holder.is_some_and(|id| self.picker_ids().contains(&id))
     }
 
     /// Shows `s` in the controls; a mixed attribute shows as off.

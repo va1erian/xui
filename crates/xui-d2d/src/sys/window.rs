@@ -25,7 +25,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     PostMessageW, RegisterClassExW, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE,
     SWP_NOMOVE, SWP_NOZORDER, SetCursor, SetTimer, SetWindowLongPtrW, SetWindowPos, SetWindowTextW,
     ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_DPICHANGED, WM_NCCREATE, WM_NCDESTROY,
-    WNDCLASSEXW, WS_CLIPCHILDREN, WS_MAXIMIZEBOX, WS_OVERLAPPEDWINDOW, WS_THICKFRAME,
+    WNDCLASSEXW, WS_CLIPCHILDREN, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_OVERLAPPEDWINDOW,
+    WS_THICKFRAME,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 use xui_core::backend::Cursor;
@@ -177,6 +178,10 @@ pub(crate) fn create(
     let mut style = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
     if !resizable {
         style &= !(WS_THICKFRAME | WS_MAXIMIZEBOX);
+    }
+    // An owned window has no task bar button to restore it from.
+    if owner.is_some() {
+        style &= !WS_MINIMIZEBOX;
     }
     let hwnd = create_with(CLASS, title, style, owner, handler)?;
     let dpi = dpi(hwnd);

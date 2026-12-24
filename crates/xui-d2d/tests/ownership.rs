@@ -20,7 +20,8 @@ mod win32 {
 
     use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GW_OWNER, GetWindow, SendMessageW, WM_SETTINGCHANGE,
+        GW_OWNER, GWL_STYLE, GetWindow, GetWindowLongPtrW, SendMessageW, WM_SETTINGCHANGE,
+        WS_MINIMIZEBOX,
     };
     use windows::core::HSTRING;
 
@@ -33,6 +34,13 @@ mod win32 {
         // SAFETY: a query on a window handle; it fails for a window with no
         // owner.
         unsafe { GetWindow(hwnd(raw), GW_OWNER) }.map_or(0, |owner| owner.0 as usize)
+    }
+
+    /// Whether the window `raw` has a minimise button.
+    pub fn minimizable(raw: usize) -> bool {
+        // SAFETY: a query on a window handle.
+        let style = unsafe { GetWindowLongPtrW(hwnd(raw), GWL_STYLE) };
+        style as u32 & WS_MINIMIZEBOX.0 != 0
     }
 
     /// Sends `raw` the `WM_SETTINGCHANGE` Windows broadcasts for `setting`.
@@ -76,6 +84,8 @@ fn a_modal_window_is_owned_natively_and_goes_with_its_owner() {
 
     assert_eq!(win32::owner(plain_hwnd), 0, "a plain window is unowned");
     assert_eq!(win32::owner(raw(&backend, modal)), owner_hwnd);
+    assert!(win32::minimizable(plain_hwnd));
+    assert!(!win32::minimizable(raw(&backend, modal)));
     assert_eq!(win32::owner(raw(&backend, nested)), raw(&backend, modal));
 
     backend.close_window(owner);
