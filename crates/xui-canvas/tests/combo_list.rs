@@ -227,6 +227,22 @@ fn arrows_keep_the_selection_in_view_and_opening_shows_it() {
 }
 
 #[test]
+fn arrowing_up_past_the_first_row_in_view_scrolls_back() {
+    session(10, false, |s| {
+        s.click(field(10));
+        for _ in 0..15 {
+            s.key(Key::DOWN);
+        }
+        for _ in 0..10 {
+            s.key(Key::UP);
+        }
+        assert_eq!(s.combo.selected(), 5);
+        s.wheel(0, (40, 100));
+        assert_eq!(s.pick(0), 5, "the selected row is the first in view");
+    });
+}
+
+#[test]
 fn a_scrolled_list_paints_nothing_outside_itself() {
     session(10, false, |s| {
         let before = s.frames(20, 50);
