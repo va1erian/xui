@@ -1,4 +1,4 @@
-//! Shared by the unit tests, the integration tests and the snapshot example:
+//! Shared by the unit tests, the integration tests and the `rich_text_snapshot` example:
 //! a document builder over the public edit API, and a sample document that
 //! exercises the layout.
 #![allow(dead_code)]

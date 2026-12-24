@@ -311,7 +311,7 @@ crates/xui-markdown/
   src/view/pointer.rs     clicks, drags, autoscroll, cursor
   src/view/selection.rs   selection, word and block, rectangle cache
   src/view/paint.rs       painting
-  examples/               viewer (a window), snapshot (headless)
+  examples/               viewer (a window), markdown_snapshot (headless)
   tests/                  parse, view, select, highlight, snapshots, perf
 ```
 
@@ -398,7 +398,7 @@ What phase 1 tests, under `crates/xui-markdown`:
   - The top padding shown at first.
   - End landing on, and staying on, the real end, including when the last
     blocks are taller than estimated.
-- **Snapshots** (`tests/snapshots.rs`, `examples/snapshot.rs`). Light and
+- **Snapshots** (`tests/snapshots.rs`, `examples/markdown_snapshot.rs`). Light and
   dark renders checked on pixels: page and text colours, link colour, code
   surface and borders.
 - **Not covered.**

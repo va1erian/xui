@@ -4,7 +4,7 @@
 //! decoded file.
 //!
 //! ```text
-//! cargo run -p xui-markdown --example snapshot
+//! cargo run -p xui-markdown --example markdown_snapshot
 //! ```
 
 use xui_canvas::snapshot::{Snapshot, try_render};

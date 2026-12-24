@@ -176,10 +176,10 @@ design.
 
 ```text
 cargo run -p xui-markdown --example viewer [-- file.md]
-cargo run -p xui-markdown --example snapshot
+cargo run -p xui-markdown --example markdown_snapshot
 ```
 
 `viewer` opens a window on the given file, or on the sample document, and
 prints the destination of every link clicked. Set `XUI_DEMO_AUTOCLOSE_MS` to
-make it quit itself. `snapshot` renders the sample headlessly, light and dark,
+make it quit itself. `markdown_snapshot` renders the sample headlessly, light and dark,
 to `target/snapshots/markdown-{light,dark}.png`.

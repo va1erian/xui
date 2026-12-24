@@ -5,7 +5,7 @@
 //! Run with:
 //!
 //! ```text
-//! cargo run -p xui-d2d --example native_surface
+//! cargo run -p xui-d2d --example d2d_native_surface
 //! ```
 //!
 //! Setting `XUI_DEMO_AUTOCLOSE_MS` makes it quit itself.

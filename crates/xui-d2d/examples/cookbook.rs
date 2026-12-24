@@ -3,7 +3,7 @@
 //! differ.
 //!
 //! ```text
-//! cargo run -p xui-d2d --example cookbook
+//! cargo run -p xui-d2d --example d2d_cookbook
 //! ```
 
 #[cfg(windows)]
