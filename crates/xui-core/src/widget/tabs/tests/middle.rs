@@ -1,4 +1,5 @@
 use super::*;
+use crate::arrange::{Handle, LayoutExt, column, tabs};
 
 const MIDDLE: MouseButton = MouseButton::Middle;
 
@@ -84,4 +85,60 @@ fn removing_a_page_forgets_a_middle_press() {
     backend.inject(ui.window(), tabs.shared.strip_id, up(10));
     runtime.drain();
     assert!(log.borrow().is_empty(), "another page took its place");
+}
+
+#[test]
+fn a_held_tab_keeps_the_middle_button_out() {
+    let (backend, core, ui) = setup();
+    let tabs = Tabs::new(&ui, Rect::new(0, 0, 200, 120))
+        .unwrap()
+        .page("One", &[])
+        .page("Two", &[])
+        .on_pull(|index| Some(100 + index))
+        .on_middle_click(Some);
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let runtime = Runtime::primary(core, TestApp(Rc::clone(&log)));
+    runtime.attach(backend.as_ref());
+    let left = Event::MouseDown {
+        x: 10,
+        y: 8,
+        button: MouseButton::Left,
+        modifiers: Modifiers::NONE,
+    };
+    let inject = |events: &[Event]| {
+        for event in events {
+            backend.inject(ui.window(), tabs.shared.strip_id, *event);
+        }
+        runtime.drain();
+    };
+    inject(&[left, down(60), up(60)]);
+    assert!(log.borrow().is_empty(), "pressed while a tab is held");
+    inject(&[Event::CaptureChanged, down(60), left, up(60)]);
+    assert!(log.borrow().is_empty(), "a tab was picked up meanwhile");
+    inject(&[Event::CaptureChanged, down(60), up(60)]);
+    assert_eq!(*log.borrow(), [1]);
+}
+
+#[test]
+fn built_tabs_map_middle_clicks_except_in_design_mode() {
+    let (backend, core, ui) = setup();
+    let handle = Handle::new();
+    let built = tabs()
+        .page("One", column())
+        .on_middle_click(|index| 100 + index)
+        .bind(&handle);
+    ui.root(column().child(built.fill(1))).unwrap();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let runtime = Runtime::primary(core, TestApp(Rc::clone(&log)));
+    runtime.attach(backend.as_ref());
+    let click = || {
+        for event in [down(10), up(10)] {
+            backend.inject(ui.window(), handle.get().shared.strip_id, event);
+        }
+        runtime.drain();
+    };
+    click();
+    handle.get().set_design_mode(true);
+    click();
+    assert_eq!(*log.borrow(), [100]);
 }

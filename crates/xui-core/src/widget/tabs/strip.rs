@@ -157,6 +157,7 @@ pub(super) fn strip_event<M: 'static>(s: &Rc<Shared<M>>, ui: &Ui<M>, event: &Eve
             button: MouseButton::Left,
             ..
         } => {
+            s.middle.cancel();
             if let Some(index) = tab_at(s, *x) {
                 s.pull.press(ui, s, index);
             }
@@ -171,7 +172,12 @@ pub(super) fn strip_event<M: 'static>(s: &Rc<Shared<M>>, ui: &Ui<M>, event: &Eve
             x,
             button: MouseButton::Middle,
             ..
-        } => s.middle.press(tab_at(s, *x)),
+        } => {
+            // A held tab has the pointer captured, so this press can be
+            // anywhere in the window.
+            let tab = tab_at(s, *x).filter(|_| !s.pull.holds());
+            s.middle.press(tab);
+        }
         Event::MouseUp {
             x,
             button: MouseButton::Middle,
