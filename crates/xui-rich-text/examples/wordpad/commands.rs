@@ -69,21 +69,26 @@ pub fn selection(app: &mut Wordpad, summary: StyleSummary) {
 
 /// Runs an editor command from the toolbar and returns focus to the text.
 pub fn format(app: &mut Wordpad, command: Command) {
-    app.editor.exec(command);
+    apply(app, command);
     app.editor.focus();
+}
+
+/// Runs an editor command and shows its effect in the toolbar.
+fn apply(app: &mut Wordpad, command: Command) {
+    app.editor.exec(command);
     if let Some(summary) = &app.summary {
         app.tools.sync(summary);
     }
 }
 
 /// Runs a picker's command. A picker that has the keyboard, so is being arrowed
-/// through, keeps it; after a mouse pick it goes back to the text.
+/// through, keeps it, and its list stays open; after a mouse pick it goes back
+/// to the text.
 pub fn picked(app: &mut Wordpad, ui: &mut Ui<Msg>, command: impl FnOnce(&mut Wordpad)) {
-    let pickers = app.tools.picker_ids();
-    let keyboard = ui.focus_holder().filter(|id| pickers.contains(id));
+    let arrowed = app.tools.is_arrowed(ui.focus_holder());
     command(app);
-    if let Some(picker) = keyboard {
-        ui.focus(picker);
+    if !arrowed {
+        app.editor.focus();
     }
 }
 
@@ -94,7 +99,7 @@ pub fn block(app: &mut Wordpad, index: usize) {
         _ => BlockKind::Body,
     };
     debug_assert!(index < BLOCKS.len());
-    format(app, Command::SetBlockKind(kind));
+    apply(app, Command::SetBlockKind(kind));
 }
 
 pub fn size(app: &mut Wordpad, index: usize) {
@@ -105,7 +110,7 @@ pub fn size(app: &mut Wordpad, index: usize) {
         size: Some(Dip(size)),
         ..CharStylePatch::default()
     };
-    format(app, Command::SetCharStyle(patch));
+    apply(app, Command::SetCharStyle(patch));
 }
 
 pub fn toggle(app: &mut Wordpad, mark: Mark) {
@@ -140,7 +145,7 @@ pub fn wrap(app: &mut Wordpad, index: usize) {
         _ => Wrap::Inline,
     };
     debug_assert!(index < WRAPS.len());
-    format(app, Command::SetWrap { id, wrap });
+    apply(app, Command::SetWrap { id, wrap });
 }
 
 /// Runs a table button's command.

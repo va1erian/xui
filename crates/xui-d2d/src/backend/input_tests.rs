@@ -7,7 +7,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use windows::Win32::UI::WindowsAndMessaging::WM_CAPTURECHANGED;
+use windows::Win32::UI::WindowsAndMessaging::{
+    WM_ACTIVATE, WM_CAPTURECHANGED, WM_NCLBUTTONDOWN, WM_SYSCHAR, WM_SYSKEYDOWN,
+};
 use xui_core::Rect;
 use xui_core::backend::{
     Backend, Event, NodeKind, NodeSpec, ParentRef, PlatformSpec, WidgetId, WindowId,
@@ -48,6 +50,7 @@ fn kind(event: &Event) -> &'static str {
         Event::SetFocus => "set-focus",
         Event::KillFocus => "kill-focus",
         Event::CaptureChanged => "capture-changed",
+        Event::KeyDown { .. } => "key-down",
         _ => "other",
     }
 }
@@ -159,6 +162,34 @@ fn a_press_on_bare_window_takes_the_focus_from_a_popup_only() {
 }
 
 #[test]
+fn deactivation_and_a_title_bar_press_take_the_focus_from_a_popup_only() {
+    let f = fixture();
+    let spec = NodeSpec::new(NodeKind::Custom, Rect::new(200, 0, 250, 50)).popup();
+    let popup = f
+        .backend
+        .create(ParentRef::Window(f.window), &spec)
+        .unwrap();
+    let hwnd = f.backend.shared.hwnd_of(f.window).unwrap();
+    for id in [WM_ACTIVATE, WM_NCLBUTTONDOWN] {
+        let msg = Msg {
+            id,
+            wparam: 0,
+            lparam: 0,
+        };
+        f.backend.shared.focus_node(popup);
+        f.log.take();
+        f.backend.shared.handle(f.window, hwnd, msg);
+        assert_eq!(f.log.take().first(), Some(&(popup, "kill-focus")));
+        assert_eq!(f.backend.focus_holder(f.window), None);
+
+        f.backend.shared.focus_node(f.a);
+        f.backend.shared.handle(f.window, hwnd, msg);
+        assert_eq!(f.backend.focus_holder(f.window), Some(f.a));
+    }
+    assert!(!f.backend.shared.deactivating.get());
+}
+
+#[test]
 fn a_captured_node_gets_moves_outside_it_in_its_own_coordinates() {
     let f = fixture();
     f.backend.set_capture(f.a);
@@ -239,6 +270,42 @@ fn tab_moves_the_focus_through_the_tab_stops_and_wraps() {
     assert_eq!(backend.focus_holder(window), Some(second));
     backend.shared.key_down(window, tab, false);
     assert_eq!(backend.focus_holder(window), Some(first));
+}
+
+#[test]
+fn tab_reaches_a_popup_that_holds_the_focus() {
+    let f = fixture();
+    let spec = NodeSpec::new(NodeKind::Custom, Rect::new(200, 0, 250, 50)).popup();
+    let popup = f
+        .backend
+        .create(ParentRef::Window(f.window), &spec)
+        .unwrap();
+    f.backend.focus(popup);
+    f.log.take();
+    let tab = Msg {
+        id: 0,
+        wparam: usize::from(Key::TAB.code()),
+        lparam: 0,
+    };
+    f.backend.shared.key_down(f.window, tab, false);
+    assert_eq!(f.log.take(), vec![(popup, "key-down")]);
+    assert_eq!(f.backend.focus_holder(f.window), Some(popup));
+}
+
+#[test]
+fn the_character_of_a_handled_alt_key_is_not_left_to_windows() {
+    let f = fixture();
+    f.backend.focus(f.a);
+    let hwnd = f.backend.shared.hwnd_of(f.window).unwrap();
+    let msg = |id| Msg {
+        id,
+        wparam: usize::from(b'O'),
+        lparam: 0,
+    };
+    let handle = |id| f.backend.shared.handle(f.window, hwnd, msg(id));
+    assert_eq!(handle(WM_SYSKEYDOWN), Some(0), "the sink handles it");
+    assert_eq!(handle(WM_SYSCHAR), Some(0));
+    assert_eq!(handle(WM_SYSCHAR), None);
 }
 
 #[test]

@@ -216,6 +216,10 @@ impl ApplicationHandler<UserEvent> for App<'_> {
                 self.mouse_input(raw, state, button);
             }
             WindowEvent::MouseWheel { delta, .. } => self.mouse_wheel(raw, delta),
+            WindowEvent::ThemeChanged(preference) => {
+                self.shared
+                    .system_theme_changed(Self::window_id(raw), preference);
+            }
             WindowEvent::ModifiersChanged(modifiers) => {
                 let state = modifiers.state();
                 self.modifiers = Modifiers {
@@ -225,7 +229,10 @@ impl ApplicationHandler<UserEvent> for App<'_> {
                     win: state.super_key(),
                 };
             }
-            WindowEvent::Focused(false) => self.shared.unlock_pointer(true),
+            WindowEvent::Focused(false) => {
+                self.shared.unlock_pointer(true);
+                self.dismiss_popup_focus(raw);
+            }
             WindowEvent::KeyboardInput { event, .. } => {
                 if event.state.is_pressed()
                     && matches!(

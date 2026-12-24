@@ -94,6 +94,11 @@ near-neutral greys, close to Windows 11's dark surfaces instead of navy. The
 canvas and Direct2D backends' `system_theme` picks one of the two from the platform's
 dark-mode preference, Daylight where the platform reports none.
 
+A window starts in that theme and follows the preference as it changes, until
+the app calls `Ui::set_theme`: a theme the app set stays, and the windows and
+embedded apps opened from then on inherit the choice. `winit` reports changes
+on Windows and macOS only.
+
 `xui_core::theme::look` paints them, so a custom widget looks like the bundled
 ones: `paint_background` (the window gradient), `backdrop`, `card`, `band`,
 `face`, `field`, `row`/`selected_row` and `glow`.

@@ -5,8 +5,11 @@
 //! Windows' virtual-key codes are the portable [`Key`] codes, so a press maps
 //! straight through.
 
+use std::cell::Cell;
+
+use windows::Win32::UI::WindowsAndMessaging::WM_SYSKEYDOWN;
 use xui_core::backend::{Event, WidgetId, WindowId};
-use xui_core::message::Key;
+use xui_core::message::{Key, Modifiers};
 
 use super::Shared;
 use crate::sys::window::{self, Msg};
@@ -35,11 +38,17 @@ impl Shared {
             self.swallow_escape.set(true);
             return Some(0);
         }
-        let target = self.key_target(window);
-        if key == Key::TAB && !modifiers.ctrl && !modifiers.alt && !self.wants_tab(target) {
-            self.move_focus(window, target, modifiers.shift);
-            return Some(0);
+        if let Some(backwards) = traversal(key, modifiers) {
+            let next =
+                self.scene
+                    .borrow()
+                    .tab_destination(window, self.focus_holder(window), backwards);
+            if let Some(next) = next {
+                self.focus_node(next);
+                return Some(0);
+            }
         }
+        let target = self.key_target(window);
         let event = Event::KeyDown {
             key,
             modifiers,
@@ -84,41 +93,40 @@ impl Shared {
             self.deliver(window, self.key_target(window), &Event::Char(character));
         }
     }
+}
 
-    fn wants_tab(&self, target: WidgetId) -> bool {
-        self.scene
-            .borrow()
-            .get(target)
-            .is_some_and(|node| node.wants_tab)
+/// Whether pressing `key` is Tab traversal, and if so whether it goes
+/// backwards. Ctrl+Tab, Alt+Tab and Win+Tab are left to the widget.
+fn traversal(key: Key, modifiers: Modifiers) -> Option<bool> {
+    let held = modifiers.ctrl || modifiers.alt || modifiers.win;
+    (key == Key::TAB && !held).then_some(modifiers.shift)
+}
+
+/// Whether the `WM_SYSCHAR` that `TranslateMessage` posted behind a system key
+/// is to be swallowed: it is when the key was handled, or `DefWindowProc` beeps
+/// for it. An unhandled one must reach it, which opens the system menu for
+/// Alt+Space. A character that comes while its key is still being handled was
+/// read by a loop the handler runs (a modal window), so the key was handled.
+#[derive(Default)]
+pub(super) struct SysChar(Cell<bool>);
+
+impl SysChar {
+    /// Notes that a key message is about to be handled.
+    pub(super) fn before_key(&self, message: u32) {
+        self.0.set(message == WM_SYSKEYDOWN);
     }
 
-    /// Moves the focus to the next (or previous) tab stop of `window`,
-    /// wrapping at the ends.
-    fn move_focus(&self, window: WindowId, from: WidgetId, backwards: bool) {
-        let stops: Vec<WidgetId> = {
-            let scene = self.scene.borrow();
-            scene
-                .iter()
-                .filter(|(id, node)| {
-                    node.window == window
-                        && node.tab_stop
-                        && node.enabled
-                        && scene.effectively_visible(*id)
-                })
-                .map(|(id, _)| id)
-                .collect()
-        };
-        if stops.is_empty() {
-            return;
-        }
-        let at = stops.iter().position(|id| *id == from);
-        let next = match (at, backwards) {
-            (Some(at), false) => stops[(at + 1) % stops.len()],
-            (Some(at), true) => stops[(at + stops.len() - 1) % stops.len()],
-            (None, false) => stops[0],
-            (None, true) => stops[stops.len() - 1],
-        };
-        self.focus_node(next);
+    /// Records the outcome of a key message, and returns it. Every key message
+    /// replaces the last one's, as not every system key is followed by a
+    /// character (Alt+F5, Alt alone).
+    pub(super) fn after_key(&self, message: u32, result: Option<isize>) -> Option<isize> {
+        self.0.set(message == WM_SYSKEYDOWN && result.is_some());
+        result
+    }
+
+    /// The answer to a `WM_SYSCHAR`: `None` leaves it to Windows.
+    pub(super) fn character(&self) -> Option<isize> {
+        self.0.take().then_some(0)
     }
 }
 
@@ -128,4 +136,64 @@ impl Shared {
 /// reports it.
 pub(super) fn repeat_of(msg: Msg) -> u16 {
     if msg.lparam & (1 << 30) != 0 { 2 } else { 1 }
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::UI::WindowsAndMessaging::{WM_KEYDOWN, WM_SYSKEYUP};
+
+    use super::*;
+
+    #[test]
+    fn only_tab_and_shift_tab_move_the_focus() {
+        let none = Modifiers::NONE;
+        assert_eq!(traversal(Key::TAB, none), Some(false));
+        let shift = Modifiers {
+            shift: true,
+            ..none
+        };
+        assert_eq!(traversal(Key::TAB, shift), Some(true));
+        for held in [
+            Modifiers { ctrl: true, ..none },
+            Modifiers { alt: true, ..none },
+            Modifiers { win: true, ..none },
+        ] {
+            assert_eq!(traversal(Key::TAB, held), None, "{held:?}");
+        }
+        assert_eq!(traversal(Key::SPACE, none), None);
+    }
+
+    #[test]
+    fn only_the_character_of_a_handled_system_key_is_swallowed() {
+        let state = SysChar::default();
+        assert_eq!(state.character(), None);
+        assert_eq!(state.after_key(WM_SYSKEYDOWN, Some(0)), Some(0));
+        assert_eq!(state.character(), Some(0));
+        assert_eq!(state.character(), None, "once");
+        assert_eq!(state.after_key(WM_SYSKEYDOWN, None), None);
+        assert_eq!(state.character(), None, "Alt+Space reaches Windows");
+    }
+
+    #[test]
+    fn a_character_read_while_its_key_is_handled_is_swallowed() {
+        let state = SysChar::default();
+        state.before_key(WM_SYSKEYDOWN);
+        assert_eq!(state.character(), Some(0), "a modal loop in the handler");
+        state.before_key(WM_KEYDOWN);
+        assert_eq!(state.character(), None);
+    }
+
+    #[test]
+    fn a_handled_key_without_a_character_leaves_nothing_behind() {
+        let state = SysChar::default();
+        for (message, result) in [
+            (WM_SYSKEYDOWN, None),
+            (WM_KEYDOWN, Some(0)),
+            (WM_SYSKEYUP, Some(0)),
+        ] {
+            state.after_key(WM_SYSKEYDOWN, Some(0));
+            state.after_key(message, result);
+            assert_eq!(state.character(), None);
+        }
+    }
 }

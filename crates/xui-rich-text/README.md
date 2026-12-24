@@ -133,7 +133,7 @@ cell are shown inline.
 Render the sample document headlessly, light and dark, without opening a window:
 
 ```text
-cargo run -p xui-rich-text --example snapshot
+cargo run -p xui-rich-text --example rich_text_snapshot
 ```
 
 The PNGs land in `target/snapshots/rich-text-{light,dark}.png`.

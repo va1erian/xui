@@ -17,7 +17,7 @@ use crate::backend::Rgba;
 /// these tokens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Theme {
-    /// Whether this is the dark variant (drives `SetWindowTheme` and DWM).
+    /// Whether this is the dark variant (drives the native title bar).
     pub is_dark: bool,
     /// Window/panel background (Settings page: light `#F3F3F3`, dark `#202020`).
     pub background: Color,
@@ -60,9 +60,8 @@ pub struct Theme {
     /// Focused border (accent outline: matches [`Theme::accent`]).
     pub border_focused: Color,
     /// Base colour of the drop shadow an elevated, transient surface (menus,
-    /// combo popups, tooltips) may cast. WinUI draws these shadows in black at
-    /// a low opacity (light/dark `#000000`); the platform's own window shadow
-    /// is used where it exists, so the portable painter draws none.
+    /// combo popups, tooltips) casts. WinUI draws these shadows in black at a
+    /// low opacity (light/dark `#000000`); the popup painter does the same.
     pub shadow: Color,
     /// Input background: edits, address bar (light `#FFFFFF`, dark `#1F1F1F`).
     pub input_background: Color,

@@ -17,6 +17,7 @@
 //! the backend the way [`ComboBox`](super::ComboBox) shows its list.
 
 mod events;
+mod focus;
 mod layout;
 mod model;
 mod open;
@@ -177,6 +178,9 @@ struct Runtime<M: 'static> {
     /// the `KillFocus` that move sends is not taken for the user clicking away
     /// (for a backend that cannot say who holds the focus afterwards).
     pub(super) moving_focus: Cell<bool>,
+    /// The node outside the menu that gets the focus back when the menu closes
+    /// by a command or Escape.
+    pub(super) return_focus: Cell<Option<WidgetId>>,
 }
 
 impl<M: 'static> Runtime<M> {
@@ -192,6 +196,7 @@ impl<M: 'static> Runtime<M> {
             on_toggle: RefCell::new(None),
             bar: Cell::new(None),
             moving_focus: Cell::new(false),
+            return_focus: Cell::new(None),
         })
     }
 }
@@ -263,10 +268,8 @@ impl<M: 'static> Menu<M> {
         };
         let mut popups = Vec::with_capacity(depth);
         for level in 0..depth {
-            // A popup is a transient surface, so the backend may give it its
-            // own top-level window (a Win32 owned popup) to overhang the host
-            // and float above every sibling. It is created hidden and shown by
-            // `open`, so a native popup never flashes at its default position.
+            // Created hidden and shown by `open`, so a popup never flashes at
+            // its default position.
             let mut spec = NodeSpec::new(NodeKind::Custom, Rect::default()).popup();
             spec.visible = false;
             let Ok(control) = Control::new(&self.rt.ui, &spec) else {
@@ -327,9 +330,13 @@ impl<M: 'static> Menu<M> {
         !self.rt.open.borrow().is_empty()
     }
 
-    /// Closes every popup.
+    /// Closes every popup. If the menu held the keyboard focus, the node that
+    /// had it before the menu opened gets it back, as after a command or
+    /// Escape.
     pub fn close(&self) {
-        open::close_all(&self.rt);
+        if self.is_open() {
+            focus::close_and_return(&self.rt);
+        }
     }
 
     /// Shows the root entries as a context popup at the client point `(x, y)`.

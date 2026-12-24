@@ -109,7 +109,7 @@ reverts invalid input, firing `on_commit` only for a valid commit.
 | `MultilineEdit<M>` | `multiline_edit()` | `on_change(&str)` |
 | `NumberField<M>` | `number_field(min, max, step)` | `on_change(f64)`, `on_commit(f64)` |
 | `Slider<M>` | `slider(min, max)` | `on_change(f64)`, `on_commit(f64)`; `set_range` |
-| `ComboBox<M>` | `combo_box(&[items])` | `on_select(usize)` (a row click, or Up/Down changing the selection, open or closed); `item_icon(index, impl Into<IconRef>)` / `set_item_icon(index, Option<IconRef>)` add a leading 16 DIP icon to an item, in the list and in the closed box while selected (`icon(index)` reads it back) |
+| `ComboBox<M>` | `combo_box(&[items])` | `on_select(usize)` (a row click, or Up/Down changing the selection, open or closed); the open list holds the keyboard focus and closes on a press outside it; a list that does not fit below the field opens on the side with more room, cut to whole rows, and scrolls with the wheel and the arrows (a container that clips its children can still cut it); `is_open()`; `item_icon(index, impl Into<IconRef>)` / `set_item_icon(index, Option<IconRef>)` add a leading 16 DIP icon to an item, in the list and in the closed box while selected (`icon(index)` reads it back) |
 
 ### Rich text (optional)
 
@@ -284,7 +284,10 @@ an icon column so labels stay aligned (it replaces the mark column unless a
 check or radio entry needs that too); popups without icons are laid out as
 before. Icons follow the entry's text colour (dimmed when disabled) and show in
 bar dropdowns and context menus on every backend, since menus are always
-painted by the portable popup (there is no native `HMENU` path). Runtime:
+painted by the portable popup (there is no native `HMENU` path). A menu closed by a
+command, Escape or `close` gives the keyboard focus back to the node that had it
+before the menu opened, before the command's message reaches the app; a press on
+another widget keeps the focus where it went. Runtime:
 `set_enabled`/`is_enabled`, `set_checked`/`is_checked`, `open`/`close`.
 
 ### Containers

@@ -5,8 +5,8 @@ description: Run or screenshot xui's UI/integration tests (or a client app's tes
 
 # Running UI tests in Windows Sandbox
 
-The integration tests create top-level windows, call `SetForegroundWindow` and
-send synthetic input. On a shared desktop, that interferes with the user and with
+The integration tests create top-level windows, move the focus and send
+synthetic input. On a shared desktop, that interferes with the user and with
 other agents. Run them in Windows Sandbox with `scripts/sandbox/run.ps1`
 (full docs: `docs/sandbox-testing.md`).
 
@@ -14,16 +14,16 @@ other agents. Run them in Windows Sandbox with `scripts/sandbox/run.ps1`
 
 ```powershell
 scripts\sandbox\run.ps1                                              # whole suite
-scripts\sandbox\run.ps1 -CargoArgs '--test','slider'                 # one test binary
-scripts\sandbox\run.ps1 -CargoArgs '--test','slider' -TestArgs 'drag'  # libtest filter
-scripts\sandbox\run.ps1 -Build -CargoArgs '--example','demo' -Env @{ WIN32UI_DEMO_AUTOCLOSE_MS = '4000' }
+scripts\sandbox\run.ps1 -CargoArgs '-p','xui-d2d','--test','window'  # one test binary
+scripts\sandbox\run.ps1 -CargoArgs '-p','xui-d2d','--test','window' -TestArgs 'modal'  # libtest filter
+scripts\sandbox\run.ps1 -Build -CargoArgs '--example','widgets' -Env @{ XUI_DEMO_AUTOCLOSE_MS = '4000' }
 ```
 
 ## Screenshots
 
 ```powershell
-scripts\sandbox\run.ps1 -Build -CargoArgs '--example','demo' -Screenshot            # out\demo.png
-scripts\sandbox\run.ps1 -Build -CargoArgs '--example','demo' -Screenshot -ScreenshotDelayMs 6000
+scripts\sandbox\run.ps1 -Build -CargoArgs '--example','widgets' -Screenshot            # out\widgets.png
+scripts\sandbox\run.ps1 -Build -CargoArgs '--example','widgets' -Screenshot -ScreenshotDelayMs 6000
 ```
 
 This starts the executable, waits, captures the whole sandbox desktop and stops
@@ -41,7 +41,7 @@ executables that are already built.
   line per binary. Read the failing binary's log before you change any code.
 - Screenshots or files a test writes must go under `C:\stage\out` inside the
   sandbox. Pass it through `-Env`, for example
-  `-Env @{ WIN32UI_SLIDER_SHOTS = 'C:\stage\out' }`. They appear in the host's
+  `-Env @{ XUI_SNAPSHOT = 'C:\stage\out' }`. They appear in the host's
   `out\` folder.
 - Only one sandbox can run at a time. If the script says one is already
   running, it probably belongs to someone else: wait for it or report it. Never

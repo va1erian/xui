@@ -13,10 +13,12 @@
 mod design;
 mod embed;
 mod launch;
+mod modal;
 mod motion;
 mod proxy;
 mod runtime;
 mod secondary;
+mod system_theme;
 #[cfg(test)]
 mod tests;
 mod ui;
@@ -97,6 +99,8 @@ pub(crate) struct Core<M> {
     queue: RefCell<VecDeque<M>>,
     inbox: Arc<Inbox<M>>,
     theme: Rc<Cell<Theme>>,
+    /// Set once the app chose its theme, which the system's then leaves alone.
+    theme_pinned: Cell<bool>,
     /// The window's icon, which windows it opens inherit; `None` while the
     /// backend's default shows.
     icon: RefCell<Option<WindowIcon>>,
@@ -168,6 +172,7 @@ impl<M> Core<M> {
             queue: RefCell::new(VecDeque::new()),
             inbox: Inbox::new(),
             theme: Rc::new(Cell::new(Theme::light())),
+            theme_pinned: Cell::new(false),
             icon: RefCell::new(None),
             design_root: design::DesignScope::root(),
             router,

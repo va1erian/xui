@@ -25,7 +25,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     PostMessageW, RegisterClassExW, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE,
     SWP_NOMOVE, SWP_NOZORDER, SetCursor, SetTimer, SetWindowLongPtrW, SetWindowPos, SetWindowTextW,
     ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_DPICHANGED, WM_NCCREATE, WM_NCDESTROY,
-    WNDCLASSEXW, WS_CLIPCHILDREN, WS_MAXIMIZEBOX, WS_OVERLAPPEDWINDOW, WS_THICKFRAME,
+    WNDCLASSEXW, WS_CLIPCHILDREN, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_OVERLAPPEDWINDOW,
+    WS_THICKFRAME,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 use xui_core::backend::Cursor;
@@ -162,12 +163,14 @@ pub(super) fn register_class_named(name: PCWSTR) {
 }
 
 /// Creates a hidden top-level window whose client area is `width` x `height`
-/// design units at the DPI of the monitor it lands on.
+/// design units at the DPI of the monitor it lands on. An `owner` keeps it
+/// above itself, without a task bar button of its own.
 pub(crate) fn create(
     title: &str,
     width: Dip,
     height: Dip,
     resizable: bool,
+    owner: Option<Hwnd>,
     handler: Handler,
 ) -> Option<Hwnd> {
     register_class();
@@ -176,7 +179,11 @@ pub(crate) fn create(
     if !resizable {
         style &= !(WS_THICKFRAME | WS_MAXIMIZEBOX);
     }
-    let hwnd = create_with(CLASS, title, style, None, handler)?;
+    // An owned window has no task bar button to restore it from.
+    if owner.is_some() {
+        style &= !WS_MINIMIZEBOX;
+    }
+    let hwnd = create_with(CLASS, title, style, owner, handler)?;
     let dpi = dpi(hwnd);
     let mut frame = RECT {
         left: 0,
@@ -200,8 +207,8 @@ pub(crate) fn create(
     Some(hwnd)
 }
 
-/// Creates a window of `class` whose messages go to `handler`, a child of
-/// `parent` when given.
+/// Creates a window of `class` whose messages go to `handler`. `parent`, when
+/// given, is the parent of a `WS_CHILD` window and the owner of any other.
 pub(super) fn create_with(
     class: PCWSTR,
     title: &str,

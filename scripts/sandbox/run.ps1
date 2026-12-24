@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Runs win32ui test binaries (or any Windows GUI executable) inside Windows
+    Runs xui test binaries (or any Windows GUI executable) inside Windows
     Sandbox, so windows, focus changes and synthetic input stay off your desktop.
 
 .DESCRIPTION
@@ -15,26 +15,26 @@
     Nothing is installed in the sandbox and nothing survives it.
 
 .EXAMPLE
-    # All of win32ui's tests
+    # All of xui's tests
     scripts\sandbox\run.ps1
 
 .EXAMPLE
     # One integration test binary, filtered
-    scripts\sandbox\run.ps1 -CargoArgs '--test','slider' -TestArgs 'drag'
+    scripts\sandbox\run.ps1 -CargoArgs '-p','xui-d2d','--test','window' -TestArgs 'modal'
 
 .EXAMPLE
     # A client app's tests (run from its workspace, pointing at this script)
-    ..\win32ui\scripts\sandbox\run.ps1 -ManifestPath .\Cargo.toml
+    ..\xui\scripts\sandbox\run.ps1 -ManifestPath .\Cargo.toml
 
 .EXAMPLE
     # A client app's binary: run it for a smoke test instead of `cargo test`
-    ..\win32ui\scripts\sandbox\run.ps1 -Build -CargoArgs '--bin','myapp' -Env @{ MYAPP_AUTOCLOSE_MS = '4000' }
+    ..\xui\scripts\sandbox\run.ps1 -Build -CargoArgs '--bin','myapp' -Env @{ MYAPP_AUTOCLOSE_MS = '4000' }
 #>
 [CmdletBinding()]
 param(
     # Cargo.toml of the crate or workspace to build.
     [string]$ManifestPath = (Join-Path $PSScriptRoot '..\..\Cargo.toml'),
-    # Extra cargo arguments, e.g. '--test','slider'.
+    # Extra cargo arguments, e.g. '--test','window'.
     [string[]]$CargoArgs = @(),
     # Arguments passed to every executable (libtest filters, --ignored, ...).
     [string[]]$TestArgs = @(),

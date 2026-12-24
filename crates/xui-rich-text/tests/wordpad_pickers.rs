@@ -117,6 +117,23 @@ fn arrowing_the_wrap_picker_keeps_the_keyboard_there() {
 }
 
 #[test]
+fn arrowing_an_open_picker_keeps_its_list_open() {
+    drive(false, |stage, nodes| {
+        let field = nodes.pickers[0];
+        stage.ui().focus(field);
+        press(stage, Key::RETURN);
+        // An open list holds the focus itself.
+        let list = stage.ui().focus_holder().expect("the open list");
+        assert!(list != field && list != nodes.editor);
+        for text in ["Heading 1", "Heading 2"] {
+            press(stage, Key::DOWN);
+            assert_eq!(stage.ui().text(field), text);
+            assert_eq!(stage.ui().focus_holder(), Some(list), "after {text}");
+        }
+    });
+}
+
+#[test]
 fn a_mouse_pick_returns_the_keyboard_to_the_text() {
     drive(false, |stage, nodes| {
         let [block, size, _] = nodes.pickers;

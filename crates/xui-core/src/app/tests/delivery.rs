@@ -254,3 +254,28 @@ fn every_raises_its_message_on_its_own_timer_only() {
     runtime.deliver(WidgetId::NONE, &Event::Wake);
     assert_eq!(*log.borrow(), vec![8, 7, 7]);
 }
+
+#[test]
+fn a_key_a_shortcut_claims_is_reported_as_handled() {
+    use crate::message::{Key, Modifiers};
+
+    let (_backend, _window, core, ui) = setup();
+    ui.on_key(|key, modifiers| (key == Key::O && modifiers.alt).then_some(7));
+    let log = Rc::default();
+    let rt = Runtime::primary(core, test_app(&log));
+    let press = |key| Event::KeyDown {
+        key,
+        modifiers: Modifiers {
+            alt: true,
+            ..Modifiers::NONE
+        },
+        repeat: 1,
+        system: true,
+    };
+    assert!(rt.deliver(WidgetId::NONE, &press(Key::O)));
+    assert_eq!(*log.borrow(), [7]);
+    assert!(
+        !rt.deliver(WidgetId::NONE, &press(Key::S)),
+        "left to the system"
+    );
+}

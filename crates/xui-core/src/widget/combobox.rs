@@ -2,7 +2,12 @@
 
 //! [`ComboBox`]: a drop-down list. A field shows the selected item; a popup
 //! below it, hidden until clicked or opened with Space or Return, lists the
-//! choices.
+//! choices. While open the list holds the keyboard focus, and a press anywhere
+//! else closes it.
+//!
+//! A list too long for the window opens on the side of the field with more
+//! room, shows as many whole rows as fit there and scrolls with the wheel and
+//! the arrows. A container that clips its children can still cut it.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -37,6 +42,8 @@ struct Shared<M: 'static> {
     /// The list opening and closing.
     unroll: Rc<Unroll>,
     hover: Cell<Option<usize>>,
+    /// The rows the list shows.
+    list: List,
     enabled: Cell<bool>,
     on_select: SelectMapper<M>,
 }
@@ -49,8 +56,10 @@ pub struct ComboBox<M: 'static> {
 }
 
 mod behavior;
+mod list;
 
-use behavior::{field_event, paint_field, paint_popup, popup_event, popup_rect, set_open};
+use behavior::{field_event, paint_field, paint_popup, popup_event, set_open};
+use list::List;
 
 impl<M: 'static> ComboBox<M> {
     /// Creates a combo box over `items` at `bounds`, the first item selected.
@@ -62,16 +71,28 @@ impl<M: 'static> ComboBox<M> {
             open: Cell::new(false),
             unroll: Unroll::new(),
             hover: Cell::new(None),
+            list: List::new(items.len()),
             enabled: Cell::new(true),
             on_select: RefCell::new(None),
         });
         let first = shared.items.first().cloned().unwrap_or_default();
         let spec = NodeSpec::new(NodeKind::ComboBox, bounds).text(first);
         let field = Control::new(ui, &spec.tab_stop())?;
-        let rect = popup_rect(bounds, ui.dpi(), shared.items.len());
-        let popup = Control::new(ui, &NodeSpec::new(NodeKind::Custom, rect))?;
-        ui.set_visible(popup.id(), false);
+        // Below the field until it opens, which places it for good.
+        let height = ROW.to_px(ui.dpi()).value() * items.len() as i32;
+        let rect = Rect::new(
+            bounds.left,
+            bounds.bottom,
+            bounds.right,
+            bounds.bottom + height,
+        );
+        // The open list holds the focus, so it takes Tab itself, to close.
+        let mut spec = NodeSpec::new(NodeKind::Custom, rect).popup().wants_tab();
+        spec.visible = false;
+        let popup = Control::new(ui, &spec)?;
         let (field_id, popup_id) = (field.id(), popup.id());
+        // A menu opened over the list gives the focus back to the field.
+        ui.set_focus_home(popup_id, Some(field_id));
         {
             let s = Rc::clone(&shared);
             let theme = ui.theme_handle();
@@ -141,11 +162,18 @@ impl<M: 'static> ComboBox<M> {
         self.shared.selected.get()
     }
 
+    /// Whether the list is open. In `on_select`, an open list means the choice
+    /// came from the keyboard: a row click closes it before it raises.
+    pub fn is_open(&self) -> bool {
+        self.shared.open.get()
+    }
+
     /// Selects `index` programmatically, updating the field text without
     /// raising the select event.
     pub fn select(&self, index: usize) {
         if let Some(item) = self.shared.items.get(index) {
             self.shared.selected.set(index);
+            self.shared.list.reveal(index);
             self.field.set_text(item);
             self.field.invalidate();
             self.popup.invalidate();
@@ -157,9 +185,13 @@ impl<M: 'static> ComboBox<M> {
         self.field.id()
     }
 
-    /// Enables or disables the combo box. A disabled box is dimmed and ignores
-    /// input.
+    /// Enables or disables the combo box. A disabled box is dimmed, closes its
+    /// list and ignores input.
     pub fn set_enabled(&self, enabled: bool) {
+        if !enabled {
+            let ids = (self.field.id(), self.popup.id());
+            set_open(self.field.ui(), ids, &self.shared, false);
+        }
         self.shared.enabled.set(enabled);
         for c in [&self.field, &self.popup] {
             c.set_enabled(enabled);

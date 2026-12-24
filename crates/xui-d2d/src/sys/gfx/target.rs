@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 
+use windows::Win32::Foundation::D2DERR_RECREATE_TARGET;
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D_SIZE_U, D2D1_ALPHA_MODE_IGNORE, D2D1_COLOR_F, D2D1_PIXEL_FORMAT,
 };
@@ -23,8 +24,20 @@ use crate::sys::window::Hwnd;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Frame {
     Presented,
-    /// The device was lost: drop this target and build a new one.
+    /// The device was lost: drop this target and build a new one at once.
     Lost,
+    /// Drawing failed for another reason: drop this target, and try again only
+    /// when something else asks for a repaint.
+    Failed,
+}
+
+/// What the result of `EndDraw` means for the target.
+fn frame_of(result: windows::core::Result<()>) -> Frame {
+    match result {
+        Ok(()) => Frame::Presented,
+        Err(error) if error.code() == D2DERR_RECREATE_TARGET => Frame::Lost,
+        Err(_) => Frame::Failed,
+    }
 }
 
 /// The Direct2D target of one window. Drawing is in device pixels: the target
@@ -113,10 +126,7 @@ impl Target {
     /// Closes the frame and presents it.
     pub(crate) fn end(&self) -> Frame {
         // SAFETY: closes the frame opened by `begin`.
-        match unsafe { self.rt.EndDraw(None, None) } {
-            Ok(()) => Frame::Presented,
-            Err(_) => Frame::Lost,
-        }
+        frame_of(unsafe { self.rt.EndDraw(None, None) })
     }
 
     /// Makes `(x, y)` the origin of subsequent drawing, until the next call.
@@ -138,5 +148,19 @@ impl Target {
         // SAFETY: recolours a brush this target owns.
         unsafe { self.brush.SetColor(&color(rgba)) };
         &self.brush
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::Foundation::E_FAIL;
+
+    use super::*;
+
+    #[test]
+    fn only_a_lost_device_asks_for_an_immediate_repaint() {
+        assert_eq!(frame_of(Ok(())), Frame::Presented);
+        assert_eq!(frame_of(Err(D2DERR_RECREATE_TARGET.into())), Frame::Lost);
+        assert_eq!(frame_of(Err(E_FAIL.into())), Frame::Failed);
     }
 }

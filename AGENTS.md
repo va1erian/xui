@@ -30,7 +30,7 @@ part of these rules.
 - Idiomatic Rust: builders over long argument lists, enums over raw codes,
   RAII over manual cleanup. Match the existing module's naming and style.
 - No allocation or GDI-object creation per item in paint/notification hot paths
-  (`NM_CUSTOMDRAW`, `LVN_GETDISPINFO`, `WM_PAINT`) unless unavoidable; say so if it is.
+  (`WM_PAINT`, a widget's painter) unless unavoidable; say so if it is.
 - Public items get doc comments. Comments elsewhere only explain the non-obvious *why*.
 - No dead code, no commented-out code. Nothing emusic-specific in new public API:
   this is a general-purpose library.
@@ -44,7 +44,7 @@ part of these rules.
   Widgets live in `xui-core`; backends (`xui-canvas`) implement
   the `Backend` contract and expose no widget API of their own.
 - **Dark mode is first-class**: widgets implement `Themed`, use semantic theme
-  tokens only, and owner-draw any native part that ignores dark mode (documented
+  tokens only, and make any native part that ignores dark mode follow it (documented
   APIs only). UI PRs attach one light and one dark screenshot.
 - Tests that enter the message loop use a watchdog so they fail instead of
   hanging. Never create ad-hoc debug windows.

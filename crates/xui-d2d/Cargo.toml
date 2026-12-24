@@ -47,6 +47,16 @@ windows = { version = "0.62", default-features = false, features = [
     "Win32_UI_Controls",
 ] }
 
+# Named apart from the `cookbook` and `native_surface` examples of `xui` and
+# `xui-canvas`: examples share one output directory across the workspace.
+[[example]]
+name = "d2d_cookbook"
+path = "examples/cookbook.rs"
+
+[[example]]
+name = "d2d_native_surface"
+path = "examples/native_surface.rs"
+
 [[test]]
 name = "exit_code"
 harness = false

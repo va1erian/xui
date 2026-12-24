@@ -34,6 +34,12 @@ fn down(x: i32, y: i32) -> Event {
     }
 }
 
+/// Where a list of `count` rows goes under a box at the window's top left.
+fn below(ui: &Ui<u32>, count: i32) -> Rect {
+    let row = ROW.to_px(ui.dpi()).value();
+    Rect::new(0, 28, 120, 28 + row * count)
+}
+
 fn visible(backend: &HeadlessBackend, id: WidgetId) -> bool {
     backend.node(id).expect("node").3
 }
@@ -175,7 +181,7 @@ fn the_list_unrolls_open_and_rolls_shut() {
     let log = Rc::new(RefCell::new(Vec::new()));
     let rt = Runtime::primary(core, TestApp(Rc::clone(&log)));
     let popup = combo.popup.id();
-    let full = popup_rect(Rect::new(0, 0, 120, 28), ui.dpi(), 3);
+    let full = below(&ui, 3);
 
     rt.deliver(combo.id(), &down(5, 5));
     let start = popup_bounds(&backend, &combo);
@@ -221,10 +227,7 @@ fn without_a_clock_the_list_opens_and_closes_at_once() {
     let combo = ComboBox::new(&ui, Rect::new(0, 0, 120, 28), &["one", "two"]).unwrap();
     let rt = Runtime::primary(core, TestApp(Rc::default()));
     rt.deliver(combo.id(), &down(5, 5));
-    assert_eq!(
-        popup_bounds(&backend, &combo),
-        popup_rect(Rect::new(0, 0, 120, 28), ui.dpi(), 2)
-    );
+    assert_eq!(popup_bounds(&backend, &combo), below(&ui, 2));
     assert!(visible(&backend, combo.popup.id()));
     rt.deliver(combo.id(), &down(5, 5));
     assert!(!visible(&backend, combo.popup.id()));
@@ -316,4 +319,43 @@ fn selecting_from_code_raises_nothing() {
     rt.deliver(WidgetId::NONE, &Event::Wake);
     assert!(log.borrow().is_empty());
     assert_eq!(node_text(&backend, combo.id()), "three");
+}
+
+#[test]
+fn an_empty_box_does_not_open() {
+    let (backend, core, ui) = setup();
+    let combo = ComboBox::<u32>::new(&ui, Rect::new(0, 0, 120, 28), &[]).unwrap();
+    let rt = Runtime::primary(core, TestApp(Rc::default()));
+    rt.deliver(combo.id(), &down(5, 5));
+    assert!(!combo.is_open());
+    assert!(!visible(&backend, combo.popup.id()));
+}
+
+#[test]
+fn one_row_is_highlighted_under_the_pointer_or_else_the_selected_one() {
+    let (backend, core, ui) = setup();
+    let combo =
+        ComboBox::<u32>::new(&ui, Rect::new(0, 0, 120, 28), &["one", "two", "three"]).unwrap();
+    let rt = Runtime::primary(core, TestApp(Rc::default()));
+    rt.deliver(combo.id(), &down(5, 5));
+    let (popup, row) = (combo.popup.id(), ROW.to_px(ui.dpi()).value());
+    let accent = ui.theme_handle().get().accent;
+    let highlighted = || {
+        backend.render(popup);
+        let rows = backend.ops(popup).into_iter().filter_map(|op| match op {
+            DrawOp::Fill(rect, color) if color == accent => Some((rect.top - 28) / row),
+            _ => None,
+        });
+        rows.collect::<Vec<_>>()
+    };
+    assert_eq!(highlighted(), [0]);
+    let hover = Event::MouseMove {
+        x: 5,
+        y: row * 2 + 1,
+        modifiers: Modifiers::NONE,
+    };
+    rt.deliver(popup, &hover);
+    assert_eq!(highlighted(), [2]);
+    rt.deliver(popup, &Event::MouseLeave);
+    assert_eq!(highlighted(), [0]);
 }

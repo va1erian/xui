@@ -137,10 +137,12 @@ pub struct NodeSpec {
     /// Whether the node is a transient popup surface that floats above every
     /// other node in its window (a menu or combo drop-down).
     ///
-    /// A backend may create such a node as an independent platform popup — a
-    /// Win32 owned top-level window — so it can overhang its host and draw the
-    /// platform's drop shadow. A backend without a separate popup surface
-    /// treats it as an ordinary node, so the flag is advisory.
+    /// It is a node of its window like any other: it cannot overhang the window,
+    /// and its widget raises it and paints its shadow. The flag tells a backend
+    /// two things. A press where no node can take the focus, and the window
+    /// losing the focus, take the focus from a popup that holds it (`KillFocus`),
+    /// which is how the popup learns to close. And a native surface under a
+    /// visible popup is hidden, as the popup is drawn below it.
     pub popup: bool,
     /// Whether the node's painter draws only inside its bounds, with nothing
     /// (no focus ring, glow or outline) spilling past them.

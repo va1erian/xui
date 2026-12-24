@@ -20,7 +20,7 @@ use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
 use super::runtime::{Host, Runtime, Sink};
-use super::{App, Core, Ui};
+use super::{App, Core, Ui, modal};
 use crate::backend::{Backend, NativeWindowHandle, PlatformSpec, Result, WindowIcon, WindowId};
 use crate::image::Image;
 use crate::theme::Theme;
@@ -91,7 +91,7 @@ impl<M: 'static> WindowHandle<M> {
 
     /// Closes the window. Safe to call more than once.
     pub fn close(&self) {
-        self.backend.close_window(self.window);
+        modal::close_window(&self.backend, self.window);
         unregister_window(self.window);
     }
 
@@ -115,6 +115,8 @@ impl<M: 'static> WindowHandle<M> {
 pub(crate) struct Inherited {
     /// The opener's theme.
     pub(crate) theme: Theme,
+    /// Whether the opener chose that theme, rather than following the system.
+    pub(crate) theme_pinned: bool,
     /// The opener's icon, used unless the child's spec sets its own.
     pub(crate) icon: Option<WindowIcon>,
 }
@@ -130,7 +132,7 @@ where
     B: App + 'static,
     F: FnOnce(&mut Ui<B::Msg>) -> B,
 {
-    let built = build(backend, inherited, spec, make)?;
+    let built = build(backend, None, inherited, spec, make)?;
     built.runtime.drain();
     // A child that closed itself while its app was being built has no later
     // event to reap it.
@@ -145,10 +147,10 @@ where
     })
 }
 
-/// Opens a modal secondary window, disabling `owner` and blocking until the
-/// child closes. Returns the value the child set with
-/// [`Ui::close_with_result`], or `None` on a backend that cannot run a modal
-/// loop or a child that closed without a result.
+/// Opens a modal secondary window owned by `owner`, which is disabled until
+/// just before the child is destroyed, and blocks until it closes. Returns the
+/// value the child set with [`Ui::close_with_result`], or `None` on a backend
+/// that cannot run a modal loop or a child that closed without a result.
 pub(crate) fn open_modal<B, F, R>(
     backend: Rc<dyn Backend>,
     owner: WindowId,
@@ -161,15 +163,15 @@ where
     F: FnOnce(&mut Ui<B::Msg>) -> B,
     R: 'static,
 {
-    let built = build(Rc::clone(&backend), inherited, spec, make).ok()?;
+    let built = build(Rc::clone(&backend), Some(owner), inherited, spec, make).ok()?;
     built.runtime.drain();
 
-    backend.set_window_enabled(owner, false);
     let ran = backend.run_modal(built.window).is_ok();
-    backend.set_window_enabled(owner, true);
     if !ran {
-        backend.close_window(built.window);
+        modal::close_window(&backend, built.window);
     }
+    // The loop may have ended with the window still open (the app quitting).
+    drop(built.modal);
     let result = built.core.take_result::<R>();
     unregister_window(built.window);
     result
@@ -180,13 +182,16 @@ struct Built<B: App> {
     window: WindowId,
     core: Rc<Core<B::Msg>>,
     runtime: Rc<Runtime<B>>,
+    /// Keeps a modal window's owner disabled.
+    modal: Option<modal::Hold>,
 }
 
 /// Creates the window, its [`Core`], its app and its runtime, installs the
 /// event sink and registers the runtime. The child shows its spec's icon, or
-/// else the opener's.
+/// else the opener's. With an `owner`, the window is a modal one of it.
 fn build<B, F>(
     backend: Rc<dyn Backend>,
+    owner: Option<WindowId>,
     inherited: Inherited,
     spec: &PlatformSpec,
     make: F,
@@ -195,10 +200,18 @@ where
     B: App + 'static,
     F: FnOnce(&mut Ui<B::Msg>) -> B,
 {
-    let window = backend.open_window(spec)?;
+    let window = match owner {
+        Some(owner) => backend.open_modal_window(spec, owner)?,
+        None => backend.open_window(spec)?,
+    };
+    // Held before the app is built, so a panic in `make` gives the owner back.
+    let modal = owner.map(|owner| modal::Hold::new(&backend, window, owner));
     let core = Core::new(Rc::clone(&backend), window);
     core.set_icon(spec.icon.clone().or(inherited.icon));
     core.theme().set(inherited.theme);
+    if inherited.theme_pinned {
+        core.pin_theme();
+    }
     backend.set_theme(window, &inherited.theme);
     let mut ui = Ui::new(Rc::clone(&core));
     let app = core.building(|| make(&mut ui));
@@ -213,5 +226,6 @@ where
         window,
         core,
         runtime,
+        modal,
     })
 }

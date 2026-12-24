@@ -11,6 +11,9 @@
   arrangement; `state()` and `restore` keep it, `reset` goes back to the first
   one. A floating panel stays inside the area: it is not a window of its own,
   and panels are not tabbed. See `examples/controls/dockarea.rs`.
+- **`Backend::open_modal_window`** (defaulted to `open_window`) and
+  **`WidgetHost::system_theme_changed`** (defaulted to nothing), for a backend
+  that can own one window by another or watch the system's theme.
 - **`Backend::parent`** (defaulted to `None`), **`Ui::window_bounds`** and
   **`ParentRef::widget`**, to find where a nested node is.
 - **Apps inside a widget.** `Ui::embed` runs an `App` with its own message type
@@ -183,6 +186,13 @@
 
 ### Changed
 
+- **Popups cast a shadow.** Menus, combo box lists and tooltips draw a drop
+  shadow from `Theme::shadow`, stronger on a dark theme.
+- **Windows follow the system's light or dark setting live**, on `D2dBackend`
+  and in `xui-canvas` windows, until the app calls `Ui::set_theme`. They used to
+  read it only when they opened. Windows opened later inherit the choice.
+- **Examples renamed** so that none share an output file: `markdown_snapshot`,
+  `rich_text_snapshot`, `d2d_cookbook` and `d2d_native_surface`.
 - **`raise` takes the node's whole subtree along** on `xui-canvas` and
   `xui-d2d`: the node and everything inside it go above every other node of
   the window, keeping their order. A backend of your own should do the same.
@@ -194,6 +204,40 @@
 
 ### Fixed
 
+- **A combo box's list closes on a press outside it.** The open list is now a
+  popup that holds the keyboard focus, so a press on another widget or on bare
+  window closes it; it used to stay open. It also hides a native surface it
+  lies over, and disabling the box closes it. While it is open
+  `Ui::focus_holder` names the list, not the box: an `on_select` handler that
+  checks the holder to recognise arrowing should also check the new
+  `ComboBox::is_open` (a row click closes the list before it raises).
+- **Menus and combo lists close when their window loses the focus**, and on
+  `D2dBackend` on a press on the title bar or a border.
+- **One row of a combo box's list is highlighted**, the one under the pointer or
+  else the selected one, not both.
+- **A combo box's list stays inside the window.** A list too long for the space
+  below opens on the side with more room and scrolls with the wheel and the
+  arrow keys. It shows at least one row, even where none fits. A box without
+  items no longer opens.
+- **The keyboard focus returns after a menu.** A command, `Esc` or `Menu::close`
+  gives it back to the widget that had it, before the message is raised; it used
+  to stay on the hidden menu. So does a dismissal that moves the focus nowhere:
+  a press on bare window, or the window losing the activation.
+- **A modal window is owned by its opener** on `D2dBackend`: it stays above it,
+  has no task bar or minimise button of its own, and the opener is enabled again
+  before the modal is destroyed, so another application is not activated.
+- **`xui-d2d` input:** Tab no longer leaves an open dialog or reaches a widget
+  that is disabled, covered or scrolled out of view, as on `xui-canvas`, and a
+  handled Alt shortcut no longer beeps.
+- **A key that `Ui::on_key` maps counts as handled**: `WidgetHost::deliver`
+  returns `true` for it, so `D2dBackend` keeps it from Windows. Mapping Alt+F4
+  or Alt+Space therefore replaces the system's action. A key nothing in an
+  embedded app handles is no longer reported as handled, so those work there.
+- **`xui-d2d` painting:** a drawing error that persists no longer repaints for
+  ever, unchanged and hidden nodes are no longer repainted, and text
+  measurements are cached.
+- **The `xui-d2d` file picker** keeps a path with unpaired surrogates, and frees
+  the path when it fails.
 - **A raised container is no longer painted over its own children** on
   `xui-canvas` and `xui-d2d`, where `raise` moved only the container's node.
 - **A tooltip in a nested container is kept inside the window** by its real

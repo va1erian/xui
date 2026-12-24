@@ -10,6 +10,7 @@ use super::{App, Core, TimerListener, Ui};
 use crate::backend::{Backend, Event, PlatformSpec, Result, WidgetId, WindowId};
 use crate::message::{Key, Modifiers};
 use crate::router::WidgetHost;
+use crate::theme::Theme;
 
 /// The runtime that owns the app and drains the queue into it.
 pub(crate) struct Runtime<A: App> {
@@ -32,6 +33,8 @@ pub(crate) trait Host {
     fn is_closed(&self) -> bool;
     /// Records that the window is closing.
     fn mark_closed(&self);
+    /// The system's theme changed to `theme`.
+    fn system_theme_changed(&self, theme: Theme);
 }
 
 impl<A: App> Runtime<A> {
@@ -87,15 +90,17 @@ impl<A: App> Runtime<A> {
     }
 
     /// Offers `event` to the app: shortcuts first, then window-level events,
-    /// then the target's widget mapper. Returns whether it was handled.
+    /// then the target's widget mapper. Returns whether any of them handled it,
+    /// so a backend can keep a claimed key from the platform.
     pub(crate) fn deliver(&self, target: WidgetId, event: &Event) -> bool {
         // Shortcuts are offered to the app before the focused widget, so a menu
         // accelerator (Ctrl+N) works wherever focus sits. The event still goes to
         // the widget, so the mapper must leave the widget's own keys alone.
-        if let Event::KeyDown { key, modifiers, .. } = event {
-            self.shortcut(target, *key, *modifiers);
-        }
-        self.dispatch(target, event)
+        let claimed = match event {
+            Event::KeyDown { key, modifiers, .. } => self.shortcut(target, *key, *modifiers),
+            _ => false,
+        };
+        self.dispatch(target, event) || claimed
     }
 
     /// Offers a key typed at `target` to the shortcuts of the embedded app
@@ -130,8 +135,7 @@ impl<A: App> Runtime<A> {
             && !self.core.router.knows(target)
             && let Some(guest) = self.core.guest_with(target)
         {
-            guest.pass(target, event);
-            return true;
+            return guest.pass(target, event);
         }
         if let Event::Timer { id } = event
             && let Some(guest) = self.core.guests().iter().find(|g| g.owns_timer(*id))
@@ -250,7 +254,7 @@ impl<A: App> Runtime<A> {
             None if self.core.place().is_some() => Ui::new(Rc::clone(&self.core)).close(),
             None => {
                 self.closed.set(true);
-                self.core.backend.close_window(self.core.window);
+                super::modal::close_window(&self.core.backend, self.core.window);
                 if self.quits_on_close {
                     self.core.backend.quit(0);
                 }
@@ -304,6 +308,14 @@ impl<A: App> Host for Runtime<A> {
     fn mark_closed(&self) {
         self.closed.set(true);
     }
+
+    fn system_theme_changed(&self, theme: Theme) {
+        self.core.follow_system_theme(theme);
+        self.core.flush_layout();
+        for guest in self.core.guests() {
+            guest.flush();
+        }
+    }
 }
 
 impl<A: App> Drop for Runtime<A> {
@@ -351,6 +363,12 @@ impl WidgetHost for Sink {
         }
         handled
     }
+
+    fn system_theme_changed(&self, theme: Theme) {
+        if let Some(host) = self.host.upgrade() {
+            host.system_theme_changed(theme);
+        }
+    }
 }
 
 /// Builds a window through `backend`, constructs the app with `make`, and runs
@@ -389,7 +407,7 @@ where
         };
         let mut ui = Ui::new(Rc::clone(&ready_core));
         if let Some(theme) = ready_core.backend().system_theme() {
-            ui.set_theme(theme);
+            ready_core.show_theme(theme);
         }
         let app = ready_core.building(|| make(&mut ui));
         ready_runtime.prime(app);

@@ -2,7 +2,7 @@
 //! `target/snapshots/rich-text-{light,dark}.png`. No window opens.
 //!
 //! ```text
-//! cargo run -p xui-rich-text --example snapshot
+//! cargo run -p xui-rich-text --example rich_text_snapshot
 //! ```
 
 use xui_canvas::snapshot::{Snapshot, try_render};

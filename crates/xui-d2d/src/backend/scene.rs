@@ -9,6 +9,9 @@ use std::collections::{BTreeMap, HashMap};
 use xui_core::backend::{Cursor, Painter, ParentRef, WidgetId, WindowId};
 use xui_core::geometry::{Point, Rect};
 
+mod change;
+mod tab;
+
 /// One node the front layer created.
 pub(super) struct Node {
     pub(super) window: WindowId,
@@ -240,6 +243,11 @@ impl Scene {
 
     pub(super) fn effectively_visible(&self, id: WidgetId) -> bool {
         self.all_ancestry(id, |node| node.visible)
+    }
+
+    /// Whether `id` and every ancestor are enabled.
+    pub(super) fn effectively_enabled(&self, id: WidgetId) -> bool {
+        self.all_ancestry(id, |node| node.enabled)
     }
 
     /// The topmost visible, enabled node of `window` under `(x, y)`, with the

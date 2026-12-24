@@ -75,10 +75,15 @@ pub(crate) trait Guest {
     /// Offers a key typed at `target` to the shortcuts, the innermost app's
     /// first; whether one took it.
     fn claim_key(&self, target: WidgetId, key: Key, modifiers: Modifiers) -> bool;
-    /// Hands over an event of the window, or of a node the guest owns.
-    fn pass(&self, target: WidgetId, event: &Event);
+    /// Hands over an event of the window, or of a node the guest owns; whether
+    /// the guest handled it.
+    fn pass(&self, target: WidgetId, event: &Event) -> bool;
     /// Follows the host's theme.
     fn follow_theme(&self, theme: Theme);
+    /// Stops following the system's theme, as the host chose one.
+    fn pin_theme(&self);
+    /// Follows the system's theme, unless the guest chose its own.
+    fn follow_system_theme(&self, theme: Theme);
     /// Runs the layout passes the last event asked for.
     fn flush(&self);
 }
@@ -96,14 +101,20 @@ impl<A: App> Guest for Runtime<A> {
         self.shortcut(target, key, modifiers)
     }
 
-    fn pass(&self, target: WidgetId, event: &Event) {
-        if !self.core().is_closed() {
-            self.dispatch(target, event);
-        }
+    fn pass(&self, target: WidgetId, event: &Event) -> bool {
+        !self.core().is_closed() && self.dispatch(target, event)
     }
 
     fn follow_theme(&self, theme: Theme) {
         self.core().adopt_theme(theme);
+    }
+
+    fn pin_theme(&self) {
+        self.core().pin_theme();
+    }
+
+    fn follow_system_theme(&self, theme: Theme) {
+        self.core().follow_system_theme(theme);
     }
 
     fn flush(&self) {
@@ -141,6 +152,9 @@ impl<M: 'static> Ui<M> {
         let core: Rc<Core<B::Msg>> = Core::guest(host, place);
         core.set_icon(host.icon());
         core.theme().set(host.theme().get());
+        if host.theme_pinned() {
+            core.pin_theme();
+        }
         let mut ui = Ui::new(Rc::clone(&core));
         let app = core.building(|| make(&mut ui));
         let runtime = Runtime::new(Rc::clone(&core), app, false);

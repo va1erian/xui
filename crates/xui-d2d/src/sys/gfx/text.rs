@@ -15,7 +15,7 @@ use windows::core::HSTRING;
 use windows_numerics::Vector2;
 use xui_core::backend::{Rgba, TextAlign, TextVAlign};
 
-use super::layout_cache::shape_cached;
+use super::layout_cache::{extent_cached, shape_cached};
 use super::target::Target;
 use super::{RectF, factory};
 
@@ -150,15 +150,16 @@ pub(crate) fn measure(text: &str, params: &TextParams<'_>) -> (f32, f32, f32) {
         ..params.clone()
     };
     factory::with(|f| {
-        let layout = shape_cached(&f.dwrite, text, &params, f32::MAX, f32::MAX)?;
-        let mut metrics = DWRITE_TEXT_METRICS::default();
-        // SAFETY: `metrics` is a valid out-pointer.
-        unsafe { layout.GetMetrics(&mut metrics) }.ok()?;
-        Some((
-            metrics.widthIncludingTrailingWhitespace,
-            metrics.height,
-            super::layout::first_baseline(&layout),
-        ))
+        extent_cached(&f.dwrite, text, &params, |layout| {
+            let mut metrics = DWRITE_TEXT_METRICS::default();
+            // SAFETY: `metrics` is a valid out-pointer.
+            unsafe { layout.GetMetrics(&mut metrics) }.ok()?;
+            Some((
+                metrics.widthIncludingTrailingWhitespace,
+                metrics.height,
+                super::layout::first_baseline(layout),
+            ))
+        })
     })
     .flatten()
     .unwrap_or((0.0, 0.0, 0.0))

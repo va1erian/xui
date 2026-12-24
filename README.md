@@ -113,8 +113,9 @@ including how to choose and switch the backend.
 - **Fast where it counts.** The default backend is portable software rendering,
   with an optional GPU path.
 - **Themed, dark mode included.** Controls draw only from semantic theme
-  tokens; the app picks a `Theme` (or follows the system) and never handles
-  `NM_CUSTOMDRAW`, `WM_CTLCOLOR*` or `SetWindowTheme`.
+  tokens; the app picks a `Theme` (or follows the system, live on the
+  Direct2D and windowed canvas backends, until it calls `set_theme`) and never
+  handles `NM_CUSTOMDRAW`, `WM_CTLCOLOR*` or `SetWindowTheme`.
 - **Idiomatic Rust, without a class hierarchy.** Events map to the app's own
   message type through closures fixed at construction; shared behaviour comes
   from traits; there are no numeric control ids.

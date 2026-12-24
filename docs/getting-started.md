@@ -131,7 +131,7 @@ To run the ready-made galleries:
 ```text
 cargo run -p xui --example widgets      # portable widgets, software backend
 cargo run -p xui-canvas --example gl    # GPU triangle
-cargo run -p xui-d2d --example cookbook # the cookbook on Direct2D (Windows)
+cargo run -p xui-d2d --example d2d_cookbook # the cookbook on Direct2D (Windows)
 ```
 
 ## 6. Choosing the backend in code

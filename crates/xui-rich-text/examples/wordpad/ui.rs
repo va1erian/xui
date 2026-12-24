@@ -176,6 +176,13 @@ impl Tools {
         [&self.block, &self.size, &self.wrap].map(|picker| picker.get().id())
     }
 
+    /// Whether a picker has the keyboard, on its box (`holder`) or its open
+    /// list; a mouse pick closes the list before its message arrives.
+    pub fn is_arrowed(&self, holder: Option<WidgetId>) -> bool {
+        let open = [&self.block, &self.size, &self.wrap].map(|picker| picker.get().is_open());
+        open.contains(&true) || holder.is_some_and(|id| self.picker_ids().contains(&id))
+    }
+
     /// Shows `s` in the controls; a mixed attribute shows as off.
     pub fn sync(&self, s: &StyleSummary) {
         let on = |tri: &Tri<bool>| matches!(tri, Tri::Uniform(true));

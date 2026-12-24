@@ -5,7 +5,7 @@
 use std::rc::Rc;
 
 use super::design::DesignScope;
-use super::{App, Core, Proxy, WindowHandle, secondary};
+use super::{App, Core, Proxy, WindowHandle, modal, secondary};
 use crate::backend::{
     Event, NativeWindowHandle, PlatformSpec, Result, TimerId, WidgetId, WindowIcon,
 };
@@ -87,6 +87,7 @@ impl<M: 'static> Ui<M> {
     fn inherited(&self) -> secondary::Inherited {
         secondary::Inherited {
             theme: self.core.theme().get(),
+            theme_pinned: self.core.theme_pinned(),
             icon: self.core.icon(),
         }
     }
@@ -237,13 +238,13 @@ impl<M: 'static> Ui<M> {
     }
 
     /// Applies `theme` to the window and its nodes.
+    ///
+    /// A window starts in the system's theme and follows its changes (on
+    /// backends that report them) until this is called: a theme set here
+    /// stays, and windows opened from then on inherit that choice.
     pub fn set_theme(&self, theme: Theme) {
-        self.core.adopt_theme(theme);
-        if let Some(place) = self.core.place() {
-            self.core.backend().invalidate(place.node());
-            return;
-        }
-        self.core.backend().set_theme(self.core.window(), &theme);
+        self.core.pin_theme();
+        self.core.show_theme(theme);
     }
 
     /// Starts a repeating timer.
@@ -322,7 +323,7 @@ impl<M: 'static> Ui<M> {
             return;
         }
         secondary::mark_closed(self.core.window());
-        self.core.backend().close_window(self.core.window());
+        modal::close_window(&self.core.backend(), self.core.window());
     }
 
     /// Closes the window with a value, which a modal opener receives from

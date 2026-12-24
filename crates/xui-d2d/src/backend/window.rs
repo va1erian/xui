@@ -20,7 +20,21 @@ pub(super) fn system_theme() -> Theme {
 }
 
 impl Shared {
-    pub(super) fn open(&self, spec: &PlatformSpec) -> Result<WindowId> {
+    /// Tells `window`'s host that the system's theme may have changed.
+    pub(super) fn system_theme_changed(&self, window: WindowId) {
+        // Out of the borrow: the host applies the theme through the backend.
+        let sink = self
+            .windows
+            .borrow()
+            .get(&window.raw())
+            .and_then(|state| state.sink.clone());
+        if let Some(sink) = sink {
+            sink.system_theme_changed(system_theme());
+        }
+    }
+
+    /// Creates a window, owned by `owner`'s when given.
+    pub(super) fn open(&self, spec: &PlatformSpec, owner: Option<WindowId>) -> Result<WindowId> {
         window::init();
         let id = WindowId::from_raw(Shared::allocate(&self.next_window));
         let this = self.this.clone();
@@ -33,6 +47,7 @@ impl Shared {
             spec.width,
             spec.height,
             spec.resizable,
+            owner.and_then(|owner| self.hwnd_of(owner)),
             handler,
         )
         .ok_or(BackendError::CreateFailed("window"))?;

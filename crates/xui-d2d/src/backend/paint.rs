@@ -28,9 +28,10 @@ struct Draw {
 }
 
 impl Shared {
-    /// Repaints a node's whole area, and the margin its painter may overdraw.
+    /// Repaints a node's whole area, and the margin its painter may overdraw;
+    /// nothing for a hidden node.
     pub(super) fn invalidate(&self, id: WidgetId) {
-        let area = self.scene.borrow().absolute_bounds(id);
+        let area = self.scene.borrow().shown_area(id);
         if let (Some(window), Some(area)) = (self.window_of(id), area) {
             self.invalidate_area(window, area);
         }
@@ -50,20 +51,33 @@ impl Shared {
         }
     }
 
+    /// Repaints what a change to `id` left stale; `None` when nothing changed.
+    pub(super) fn repaint_change(&self, id: WidgetId, areas: Option<Vec<Rect>>) {
+        let (Some(areas), Some(window)) = (areas, self.window_of(id)) else {
+            return;
+        };
+        for area in areas {
+            self.invalidate_area(window, area);
+        }
+        self.place_surfaces(window);
+    }
+
     pub(super) fn invalidate_window(&self, window: WindowId) {
         if let Some(hwnd) = self.hwnd_of(window) {
             window::invalidate(hwnd, None);
         }
     }
 
-    /// The target of `window`, created on first use.
-    fn target_of(&self, window: WindowId) -> Option<Rc<Target>> {
+    /// The target of `window`, created on first use, and whether it was just
+    /// created and so holds no picture yet.
+    fn target_of(&self, window: WindowId) -> Option<(Rc<Target>, bool)> {
         let mut windows = self.windows.borrow_mut();
         let state = windows.get_mut(&window.raw())?;
-        if state.target.is_none() {
+        let fresh = state.target.is_none();
+        if fresh {
             state.target = Target::new(state.hwnd, state.size.0, state.size.1).map(Rc::new);
         }
-        state.target.clone()
+        Some((state.target.clone()?, fresh))
     }
 
     /// The nodes of `window` that paint inside `dirty`, in paint order.
@@ -111,7 +125,7 @@ impl Shared {
     }
 
     fn paint_dirty(&self, window: WindowId, dirty: Rect) {
-        let Some(target) = self.target_of(window) else {
+        let Some((target, fresh)) = self.target_of(window) else {
             return;
         };
         let (dpi, size, theme) = {
@@ -122,7 +136,12 @@ impl Shared {
             (state.dpi, state.size, state.theme)
         };
         let bounds = Rect::new(0, 0, size.0, size.1);
-        let dirty = intersect(dirty, bounds);
+        // A new target must be painted whole, not only where Windows asks.
+        let dirty = if fresh {
+            bounds
+        } else {
+            intersect(dirty, bounds)
+        };
         if dirty.is_empty() {
             return;
         }
@@ -147,10 +166,15 @@ impl Shared {
         }
         target.set_origin(0.0, 0.0);
         target.pop_clip();
-        if target.end() == Frame::Lost {
-            if let Some(state) = self.windows.borrow_mut().get_mut(&window.raw()) {
-                state.target = None;
-            }
+        let frame = target.end();
+        if frame != Frame::Presented
+            && let Some(state) = self.windows.borrow_mut().get_mut(&window.raw())
+        {
+            state.target = None;
+        }
+        // Only a lost device is repainted at once: any other error could repeat
+        // for ever, so it waits for the next repaint something else asks for.
+        if frame == Frame::Lost {
             self.invalidate_window(window);
         }
     }

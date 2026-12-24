@@ -94,9 +94,10 @@ impl App<'_> {
 
     /// Takes the keyboard focus from a popup surface that holds it, who is told
     /// `KillFocus`: a press where no node can take the focus (bare window, a
-    /// drag region, the resize frame) is a press outside the popup. Any other
-    /// holder keeps the focus, so typing carries on after such a press.
-    fn dismiss_popup_focus(&self, raw: u64) {
+    /// drag region, the resize frame) is a press outside the popup, and so is
+    /// the window losing the focus. Any other holder keeps the focus, so typing
+    /// carries on after such a press.
+    pub(super) fn dismiss_popup_focus(&self, raw: u64) {
         let popup = {
             let mut windows = self.shared.windows.borrow_mut();
             windows
