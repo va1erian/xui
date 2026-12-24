@@ -1,6 +1,8 @@
 //! The native file picker: the Common Item Dialog (`IFileOpenDialog` and
 //! `IFileSaveDialog`), shown modally over a window.
 
+use std::ffi::OsString;
+use std::os::windows::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 
 use windows::Win32::Foundation::HWND;
@@ -97,11 +99,37 @@ fn pick(owner: Hwnd, request: &FileDialogRequest) -> windows::core::Result<Optio
             Err(error) => return Err(error),
         }
         let item = dialog.GetResult()?;
-        let name: PWSTR = item.GetDisplayName(SIGDN_FILESYSPATH)?;
-        let path = PathBuf::from(name.to_string()?);
-        CoTaskMemFree(Some(name.0 as *const _));
-        Ok(Some(path))
+        let name = CoString(item.GetDisplayName(SIGDN_FILESYSPATH)?);
+        Ok(name.to_path())
     }
+}
+
+/// A string the shell allocated with `CoTaskMemAlloc`, freed on drop.
+struct CoString(PWSTR);
+
+impl CoString {
+    /// The path the string names, or `None` for a null string.
+    fn to_path(&self) -> Option<PathBuf> {
+        if self.0.is_null() {
+            return None;
+        }
+        // SAFETY: a non-null string from the shell is nul-terminated and lives
+        // until this guard frees it.
+        Some(path_from_wide(unsafe { self.0.as_wide() }))
+    }
+}
+
+impl Drop for CoString {
+    fn drop(&mut self) {
+        // SAFETY: the guard owns the allocation; freeing null is allowed.
+        unsafe { CoTaskMemFree(Some(self.0.0 as *const _)) };
+    }
+}
+
+/// A path from UTF-16 units, kept as they are: a Windows file name may hold
+/// unpaired surrogates.
+fn path_from_wide(units: &[u16]) -> PathBuf {
+    OsString::from_wide(units).into()
 }
 
 /// The shell item for a folder, or `None` when it does not exist.
@@ -160,5 +188,14 @@ mod tests {
     fn a_filter_with_no_extensions_accepts_any_file() {
         assert_eq!(spec(&[]), "*.*");
         assert_eq!(spec(&["", "."]), "*.*");
+    }
+
+    #[test]
+    fn a_path_keeps_its_unpaired_surrogates() {
+        use std::os::windows::ffi::OsStrExt;
+
+        let units: Vec<u16> = [0x0061, 0xD800, 0x0062].to_vec();
+        let path = path_from_wide(&units);
+        assert_eq!(path.as_os_str().encode_wide().collect::<Vec<_>>(), units);
     }
 }

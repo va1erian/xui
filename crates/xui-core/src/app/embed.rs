@@ -79,6 +79,8 @@ pub(crate) trait Guest {
     fn pass(&self, target: WidgetId, event: &Event);
     /// Follows the host's theme.
     fn follow_theme(&self, theme: Theme);
+    /// Follows the system's theme, unless the guest chose its own.
+    fn follow_system_theme(&self, theme: Theme);
     /// Runs the layout passes the last event asked for.
     fn flush(&self);
 }
@@ -104,6 +106,10 @@ impl<A: App> Guest for Runtime<A> {
 
     fn follow_theme(&self, theme: Theme) {
         self.core().adopt_theme(theme);
+    }
+
+    fn follow_system_theme(&self, theme: Theme) {
+        self.core().follow_system_theme(theme);
     }
 
     fn flush(&self) {

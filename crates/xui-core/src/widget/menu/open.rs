@@ -5,11 +5,10 @@
 //! Popups are pooled, one node per nesting level, and shown/hidden through the
 //! backend the way [`ComboBox`](super::ComboBox) shows its list.
 
-use std::cell::Cell;
 use std::rc::Rc;
 
+use super::focus::{focus_node, remember_opening};
 use super::{Level, Open, Runtime, layout, model};
-use crate::backend::WidgetId;
 use crate::geometry::{Point, Rect};
 
 /// Opens the menu of bar title `index`.
@@ -47,6 +46,9 @@ pub(super) fn open_bar<M: 'static>(rt: &Rc<Runtime<M>>, index: usize) {
     let Some(rect) = title else {
         return;
     };
+    if !swapping {
+        remember_opening(rt);
+    }
     rt.view.borrow_mut().bar_open = Some(index);
     let origin = Rect::new(rect.left, rect.bottom - 1, rect.left, rect.bottom - 1);
     open_level(rt, vec![index], origin, !swapping);
@@ -66,6 +68,9 @@ pub(super) fn show_context<M: 'static>(rt: &Rc<Runtime<M>>, at: Point) {
     }
     if rt.model.borrow().is_empty() {
         return;
+    }
+    if !swapping {
+        remember_opening(rt);
     }
     open_level(rt, Vec::new(), Rect::new(at.x, at.y, at.x, at.y), !swapping);
 }
@@ -241,53 +246,6 @@ pub(super) fn redraw<M: 'static>(rt: &Runtime<M>) {
     for entry in rt.open.borrow().iter() {
         rt.ui.invalidate(entry.id);
     }
-}
-
-/// Focuses the popup open at `depth` and repaints it.
-pub(super) fn focus_level<M: 'static>(rt: &Runtime<M>, depth: usize) {
-    if let Some(id) = rt.pool.borrow().get(depth).copied() {
-        focus_node(rt, id);
-        rt.ui.invalidate(id);
-    }
-}
-
-/// Restores [`Runtime::moving_focus`] when a focus move ends, even by a panic.
-struct FocusMove<'a> {
-    flag: &'a Cell<bool>,
-    previous: bool,
-}
-
-impl Drop for FocusMove<'_> {
-    fn drop(&mut self) {
-        self.flag.set(self.previous);
-    }
-}
-
-/// Gives the keyboard focus to one of the menu's own nodes.
-///
-/// The node losing the focus is told `KillFocus`, which [`dismiss`] reads as
-/// the user clicking elsewhere; the guard marks this move as the menu's own.
-pub(super) fn focus_node<M: 'static>(rt: &Runtime<M>, id: WidgetId) {
-    let _move = FocusMove {
-        previous: rt.moving_focus.replace(true),
-        flag: &rt.moving_focus,
-    };
-    rt.ui.focus(id);
-}
-
-/// Closes the menu because a popup or the bar lost the keyboard focus, unless
-/// it went to another of the menu's own nodes (a press on the bar, or on a
-/// parent level while a submenu holds it) or the menu moved it itself.
-pub(super) fn dismiss<M: 'static>(rt: &Runtime<M>) {
-    if rt.moving_focus.get() {
-        return;
-    }
-    let holder = rt.ui.focus_holder();
-    let own = |id| rt.bar.get() == Some(id) || rt.pool.borrow().contains(&id);
-    if holder.is_some_and(own) {
-        return;
-    }
-    close_all(rt);
 }
 
 /// Repaints the popup open at `depth`.

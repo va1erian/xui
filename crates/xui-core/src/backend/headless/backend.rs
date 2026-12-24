@@ -5,7 +5,7 @@
 use std::rc::Rc;
 
 use super::text::HeadlessShaper;
-use super::{HeadlessBackend, Node, SinkWindow, remove_orphans};
+use super::{HeadlessBackend, Node, SinkWindow, WindowCall, remove_orphans};
 use crate::backend::{
     Backend, BackendError, Event, FileDialogOutcome, FileDialogRequest, FontSpec, NodeSpec,
     Painter, ParentRef, PlatformSpec, Result, TextLayout, TextMetrics, TextShaper, TextStyle,
@@ -60,14 +60,24 @@ impl Backend for HeadlessBackend {
                 wakes: 0,
                 pending_wakes: 0,
                 enabled: true,
+                owner: None,
             },
         );
         Ok(WindowId::from_raw(id))
     }
 
+    fn open_modal_window(&self, spec: &PlatformSpec, owner: WindowId) -> Result<WindowId> {
+        let window = self.open_window(spec)?;
+        if let Some(w) = self.state.borrow_mut().windows.get_mut(&window.raw()) {
+            w.owner = Some(owner);
+        }
+        Ok(window)
+    }
+
     fn close_window(&self, window: WindowId) {
         let mut state = self.state.borrow_mut();
         state.windows.remove(&window.raw());
+        state.window_calls.push(WindowCall::Closed(window));
         remove_orphans(&mut state);
     }
 
@@ -84,7 +94,11 @@ impl Backend for HeadlessBackend {
     }
 
     fn set_window_enabled(&self, window: WindowId, enabled: bool) {
-        if let Some(w) = self.state.borrow_mut().windows.get_mut(&window.raw()) {
+        let mut state = self.state.borrow_mut();
+        state
+            .window_calls
+            .push(WindowCall::Enabled(window, enabled));
+        if let Some(w) = state.windows.get_mut(&window.raw()) {
             w.enabled = enabled;
         }
     }
@@ -104,7 +118,11 @@ impl Backend for HeadlessBackend {
         Image::from_rgba(width, height, pixels).map_err(|e| BackendError::Other(e.to_string()))
     }
 
-    fn run_modal(&self, _window: WindowId) -> Result<()> {
+    fn run_modal(&self, window: WindowId) -> Result<()> {
+        let hook = self.state.borrow().modal_hook.clone();
+        if let Some(hook) = hook {
+            hook(window);
+        }
         Ok(())
     }
 
@@ -306,7 +324,9 @@ impl Backend for HeadlessBackend {
     }
 
     fn set_theme(&self, window: WindowId, theme: &Theme) {
-        if let Some(w) = self.state.borrow_mut().windows.get_mut(&window.raw()) {
+        let mut state = self.state.borrow_mut();
+        state.window_calls.push(WindowCall::Themed(window));
+        if let Some(w) = state.windows.get_mut(&window.raw()) {
             w.theme = *theme;
         }
     }

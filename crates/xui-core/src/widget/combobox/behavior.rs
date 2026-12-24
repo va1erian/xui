@@ -18,34 +18,78 @@ fn pick<T>(cond: bool, yes: T, no: T) -> T {
     if cond { yes } else { no }
 }
 
-/// The popup's rectangle: directly below `field`, one row per item.
-pub(super) fn popup_rect(field: Rect, dpi: u32, count: usize) -> Rect {
-    let row = ROW.to_px(dpi).value().max(1);
-    let bottom = field.bottom + row * count as i32;
-    Rect::new(field.left, field.bottom, field.right, bottom)
+/// The height of one row of the list.
+fn row_height(dpi: u32) -> i32 {
+    ROW.to_px(dpi).value().max(1)
+}
+
+/// Places the list against the field in the window and returns its rectangle in
+/// the field's container, which the popup shares.
+fn place<M: 'static>(ui: &Ui<M>, field: WidgetId, s: &Shared<M>) -> Rect {
+    let (local, window) = (ui.bounds(field), ui.window_bounds(field));
+    let row = row_height(ui.dpi());
+    let (count, selected) = (s.items.len(), s.selected.get());
+    let rect = s.list.open(window, ui.client_rect(), row, count, selected);
+    rect.offset(local.left - window.left, local.top - window.top)
 }
 
 /// Shows or hides the popup to match `want`, moving it under the field first.
+///
+/// The open list holds the keyboard focus, as a menu's popup does, so a press
+/// anywhere else in the window reaches it as `KillFocus` (see [`dismiss`]).
+/// Closing hands the focus back to the field, except after a row press: see
+/// [`popup_event`].
 pub(super) fn set_open<M: 'static>(
     ui: &Ui<M>,
     (field, popup): (WidgetId, WidgetId),
     s: &Shared<M>,
     want: bool,
 ) {
-    if want == s.open.replace(want) {
+    if want == s.open.get() {
         return;
     }
     if want {
-        let rect = popup_rect(ui.bounds(field), ui.dpi(), s.items.len());
+        s.open.set(true);
+        s.hover.set(None);
+        let rect = place(ui, field, s);
+        s.unroll.set_upward(s.list.upward());
         s.unroll.open(ui, popup, rect, true);
         // The popup is a sibling created before the widgets below it, so raise
         // it above them or the list draws behind them.
         ui.raise(popup);
+        ui.focus(popup);
+        ui.invalidate(field);
+        ui.invalidate(popup);
     } else {
-        s.unroll.close(ui, popup, || {});
+        hide(ui, (field, popup), s);
+        if ui.focus_holder() == Some(popup) {
+            ui.focus(field);
+        }
     }
+}
+
+/// Closes the list and leaves the focus where it is.
+fn hide<M: 'static>(ui: &Ui<M>, (field, popup): (WidgetId, WidgetId), s: &Shared<M>) {
+    s.open.set(false);
+    s.hover.set(None);
+    s.unroll.close(ui, popup, || {});
     ui.invalidate(field);
     ui.invalidate(popup);
+}
+
+/// Closes the list because it or the field lost the focus, unless the focus
+/// only moved between the two: a press on a row or on the field moves it before
+/// the press itself arrives. When the press took the focus nowhere (bare
+/// window), the field gets it back, so typing carries on in the box.
+fn dismiss<M: 'static>(ui: &Ui<M>, (field, popup): (WidgetId, WidgetId), s: &Shared<M>) {
+    let holder = ui.focus_holder();
+    if !s.open.get() || holder == Some(field) || holder == Some(popup) {
+        return;
+    }
+    set_open(ui, (field, popup), s, false);
+    if holder.is_none() {
+        ui.focus(field);
+    }
 }
 
 /// Takes the user's choice of `index`: the selection, the field's text and a
@@ -70,11 +114,10 @@ fn raise_select<M: 'static>(s: &Shared<M>, index: usize) -> Option<M> {
     mapper.as_ref().and_then(|mapper| mapper(index))
 }
 
-/// The row an event `y` (node-local) falls on.
-fn row_at(dpi: u32, y: i32, count: usize) -> Option<usize> {
-    (y >= 0)
-        .then(|| (y / ROW.to_px(dpi).value().max(1)) as usize)
-        .filter(|index| *index < count)
+/// The row an event `y` (node-local) on the popup falls on.
+fn row_at<M: 'static>(s: &Shared<M>, ui: &Ui<M>, popup: WidgetId, y: i32) -> Option<usize> {
+    let height = ui.bounds(popup).height();
+    s.list.row_at(y, height, row_height(ui.dpi()))
 }
 
 /// Draws item `index`'s icon, if it has one, at the left of `text` and returns
@@ -135,16 +178,25 @@ pub(super) fn paint_field<M: 'static>(
     }
 }
 
-/// Paints every popup row, highlighting the selected and hovered ones.
+/// Paints the popup rows in view, highlighting one: the row under the pointer,
+/// or the selected row when the pointer is over none.
 pub(super) fn paint_popup<M: 'static>(s: &Shared<M>, canvas: &mut dyn Canvas, theme: Theme) {
     let b = canvas.bounds();
-    let row = ROW.to_px(canvas.dpi()).value().max(1);
+    let row = row_height(canvas.dpi());
     let pad = PADDING.to_px(canvas.dpi()).value();
     popup::paint(canvas, theme, theme.surface);
-    for (index, item) in s.items.iter().enumerate() {
-        let top = b.top + row * index as i32;
+    let current = s.hover.get().unwrap_or(s.selected.get());
+    let shown = s.list.shown();
+    let first_top = s.list.top(b, row);
+    // An unrolling list is shorter than its rows.
+    canvas.push_clip(b);
+    for (at, index) in shown.enumerate() {
+        let Some(item) = s.items.get(index) else {
+            break;
+        };
+        let top = first_top + row * at as i32;
         let rect = Rect::new(b.left, top, b.right, top + row);
-        let hot = index == s.selected.get() || s.hover.get() == Some(index);
+        let hot = index == current;
         if hot {
             canvas.fill_rect(rect, theme.accent);
         }
@@ -154,10 +206,45 @@ pub(super) fn paint_popup<M: 'static>(s: &Shared<M>, canvas: &mut dyn Canvas, th
         let text = lead(s, canvas, index, rect.shrink(pad), color);
         canvas.draw_text(item, text, &style);
     }
+    s.list.paint_thumb(canvas, theme, row, s.items.len());
+    canvas.pop_clip();
 }
 
-/// Handles field input: click and Space/Return toggle, Escape closes, arrows
-/// move the selection and raise `on_select`, whether the list is open or not.
+/// Handles a key on the field or on the open list: Space/Return toggle, Escape
+/// and Tab close, arrows move the selection and raise `on_select`, whether the
+/// list is open or not.
+fn key<M: 'static>(
+    s: &Shared<M>,
+    ui: &Ui<M>,
+    ids: (WidgetId, WidgetId),
+    pressed: Key,
+) -> Option<M> {
+    match pressed {
+        Key::RETURN | Key::SPACE => set_open(ui, ids, s, !s.open.get()),
+        Key::ESCAPE | Key::TAB => set_open(ui, ids, s, false),
+        Key::UP | Key::DOWN => {
+            let cur = s.selected.get();
+            let max = s.items.len().saturating_sub(1);
+            let next = match pressed {
+                Key::DOWN => (cur + 1).min(max),
+                _ => cur.saturating_sub(1),
+            };
+            // The highlight follows the keyboard, away from a resting pointer.
+            s.hover.set(None);
+            s.list.reveal(next);
+            if next != cur {
+                choose(s, ui, ids, next);
+                return raise_select(s, next);
+            }
+            ui.invalidate(ids.1);
+        }
+        _ => {}
+    }
+    None
+}
+
+/// Handles field input: a left press toggles the list, any other press closes
+/// it, and keys go to [`key`].
 pub(super) fn field_event<M: 'static>(
     s: &Shared<M>,
     ui: &Ui<M>,
@@ -165,38 +252,32 @@ pub(super) fn field_event<M: 'static>(
     popup: WidgetId,
     event: &Event,
 ) -> Option<M> {
+    if matches!(event, Event::KillFocus) {
+        dismiss(ui, (field, popup), s);
+        return None;
+    }
     if (ui.is_design_mode() && event.is_input()) || !s.enabled.get() {
         return None;
     }
-    let len = s.items.len();
-    let toggle = !s.open.get();
     match event {
-        Event::MouseDown { button, .. } if *button == MouseButton::Left => {
-            set_open(ui, (field, popup), s, toggle);
+        // The second press of a double click arrives as `MouseDoubleClick`.
+        Event::MouseDown { button, .. } | Event::MouseDoubleClick { button, .. } => {
+            let want = *button == MouseButton::Left && !s.open.get();
+            set_open(ui, (field, popup), s, want);
+            None
         }
-        Event::KeyDown { key, .. } => match *key {
-            Key::RETURN | Key::SPACE => set_open(ui, (field, popup), s, toggle),
-            Key::ESCAPE => set_open(ui, (field, popup), s, false),
-            Key::UP | Key::DOWN => {
-                let cur = s.selected.get();
-                let max = len.saturating_sub(1);
-                let next = match *key {
-                    Key::DOWN => (cur + 1).min(max),
-                    _ => cur.saturating_sub(1),
-                };
-                if next != cur {
-                    choose(s, ui, (field, popup), next);
-                    return raise_select(s, next);
-                }
-            }
-            _ => {}
-        },
-        _ => {}
+        Event::KeyDown { key: pressed, .. } => key(s, ui, (field, popup), *pressed),
+        _ => None,
     }
-    None
 }
 
-/// Handles popup input: hover highlights, a left click chooses a row.
+/// Handles popup input: hover highlights, the wheel scrolls, a left click
+/// chooses a row, keys do what they do on the field, and losing the focus closes
+/// the list.
+///
+/// A row press leaves the focus on the closed list rather than the field, so an
+/// `on_select` handler can tell it from arrowing the closed box, which holds
+/// the focus. The next key moves it to the field.
 pub(super) fn popup_event<M: 'static>(
     s: &Shared<M>,
     ui: &Ui<M>,
@@ -204,26 +285,57 @@ pub(super) fn popup_event<M: 'static>(
     popup: WidgetId,
     event: &Event,
 ) -> Option<M> {
-    // A list rolling shut is already closed: it takes no input.
-    if (ui.is_design_mode() && event.is_input()) || !s.enabled.get() || !s.open.get() {
+    if matches!(event, Event::KillFocus) {
+        dismiss(ui, (field, popup), s);
         return None;
     }
-    if let Event::MouseMove { y, .. } = event {
-        let hover = row_at(ui.dpi(), *y, s.items.len());
-        if s.hover.get() != hover {
-            s.hover.set(hover);
+    if (ui.is_design_mode() && event.is_input()) || !s.enabled.get() {
+        return None;
+    }
+    // A list rolling shut is already closed: it takes no presses.
+    if !s.open.get() {
+        let Event::KeyDown { key: pressed, .. } = event else {
+            return None;
+        };
+        ui.focus(field);
+        return key(s, ui, (field, popup), *pressed);
+    }
+    let hover = match event {
+        Event::MouseMove { y, .. } => row_at(s, ui, popup, *y),
+        Event::MouseWheel {
+            delta,
+            horizontal: false,
+            y,
+            ..
+        } => {
+            if !s.list.wheel(*delta, s.items.len()) {
+                return None;
+            }
             ui.invalidate(popup);
+            // Another row is under the resting pointer now.
+            row_at(s, ui, popup, *y)
         }
-        return None;
-    }
-    let Event::MouseDown { y, button, .. } = event else {
-        return None;
+        Event::MouseLeave => None,
+        Event::KeyDown { key: pressed, .. } => return key(s, ui, (field, popup), *pressed),
+        Event::MouseDown {
+            y,
+            button: MouseButton::Left,
+            ..
+        }
+        | Event::MouseDoubleClick {
+            y,
+            button: MouseButton::Left,
+            ..
+        } => {
+            let index = row_at(s, ui, popup, *y)?;
+            choose(s, ui, (field, popup), index);
+            hide(ui, (field, popup), s);
+            return raise_select(s, index);
+        }
+        _ => return None,
     };
-    if *button != MouseButton::Left {
-        return None;
+    if s.hover.replace(hover) != hover {
+        ui.invalidate(popup);
     }
-    let index = row_at(ui.dpi(), *y, s.items.len())?;
-    choose(s, ui, (field, popup), index);
-    set_open(ui, (field, popup), s, false);
-    raise_select(s, index)
+    None
 }

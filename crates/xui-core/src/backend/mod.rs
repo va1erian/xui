@@ -147,6 +147,15 @@ pub trait Backend {
     /// Creates a top-level window.
     fn open_window(&self, spec: &PlatformSpec) -> Result<WindowId>;
 
+    /// Creates a top-level window for a modal dialog of `owner`: one that
+    /// stays above it and is not a separate application window. It is
+    /// otherwise like [`Backend::open_window`], which the default calls, for
+    /// a backend that cannot own one window by another.
+    fn open_modal_window(&self, spec: &PlatformSpec, owner: WindowId) -> Result<WindowId> {
+        let _ = owner;
+        self.open_window(spec)
+    }
+
     /// Destroys a top-level window and every node in it.
     fn close_window(&self, window: WindowId);
 

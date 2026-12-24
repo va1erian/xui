@@ -274,6 +274,19 @@ impl Shared {
         self.request_redraw(window);
     }
 
+    /// Tells `window`'s host that the system now prefers `preference`.
+    pub(crate) fn system_theme_changed(&self, window: WindowId, preference: winit::window::Theme) {
+        // Out of the borrow: the host applies the theme through the backend.
+        let sink = self
+            .windows
+            .borrow()
+            .get(&window.raw())
+            .and_then(|state| state.sink.clone());
+        if let Some(sink) = sink {
+            sink.system_theme_changed(theme_for(Some(preference)));
+        }
+    }
+
     /// Requests a repaint of `window`.
     pub(crate) fn request_redraw(&self, window: WindowId) {
         if let Some(state) = self.windows.borrow().get(&window.raw())

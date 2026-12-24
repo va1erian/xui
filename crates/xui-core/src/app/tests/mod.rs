@@ -16,8 +16,10 @@ mod delivery;
 mod embed;
 mod embed_motion;
 mod icon;
+mod modal;
 mod reduced_motion;
 mod runtime;
+mod system_theme;
 mod windows;
 
 struct TestApp {

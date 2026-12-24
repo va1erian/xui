@@ -26,6 +26,22 @@ pub(crate) fn prefers_dark() -> Option<bool> {
     status.is_ok().then_some(value == 0)
 }
 
+/// Whether a `WM_SETTINGCHANGE` with this `lparam` announces new colours
+/// (`"ImmersiveColorSet"`), among them a switch between light and dark.
+pub(crate) fn is_color_change(lparam: isize) -> bool {
+    let name = lparam as *const u16;
+    if name.is_null() {
+        return false;
+    }
+    "ImmersiveColorSet\0"
+        .encode_utf16()
+        .enumerate()
+        // SAFETY: a non-null `lparam` of this message is a NUL-terminated
+        // UTF-16 string. `all` stops at the first unit that differs, so the
+        // string's terminator is the last thing that can be read.
+        .all(|(at, expected)| unsafe { *name.add(at) } == expected)
+}
+
 /// Whether the user turned client-area animation off (the "animation
 /// effects" switch), which xui treats as a request to reduce motion.
 pub(crate) fn reduced_motion() -> bool {

@@ -9,8 +9,8 @@ in [AGENTS.md](../AGENTS.md); the design invariants are repeated in
 - Stable Rust, edition 2024. There is no pinned `rust-toolchain` file and no
   declared MSRV; CI uses `stable`.
 - The workspace members are `xui-core`, `xui-canvas`, `xui-d2d`, `xui-gpu`,
-  `xui`, `xui-blitz`, `xui-code-editor`, `xui-rich-text` and `xui-icons`
-  (`Cargo.toml`, resolver 3).
+  `xui`, `xui-blitz`, `xui-code-editor`, `xui-rich-text`, `xui-markdown` and
+  `xui-icons` (`Cargo.toml`, resolver 3).
 
 ## Checks
 
@@ -147,8 +147,7 @@ runs on every backend. A widget:
    `Control::set_timer(millis, on_tick)`; the control stops it on drop.
 3. Maps events to the app's `Msg` through closures fixed at construction
    (`on_click`, `on_select`, …) — never a numeric control id.
-4. Paints only from `Theme` tokens, reading the live theme; owner-draw any part
-   a backend leaves to the front layer. Paint inside the node's bounds, or
+4. Paints only from `Theme` tokens, reading the live theme. Paint inside the node's bounds, or
    within the overdraw margin around them (8 design units): the canvas
    backends clip every painter to that reach, so a shadow or a label that
    overflows needs bounds that cover it. A stroke is centred on its

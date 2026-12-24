@@ -203,6 +203,23 @@ impl<M: 'static> Ui<M> {
         self.core.backend().focus_holder(self.core.window())
     }
 
+    /// The node the focused one took the focus from. A menu or list is
+    /// reported as the node it [stands in for](Ui::set_focus_home).
+    pub(crate) fn focus_came_from(&self) -> Option<WidgetId> {
+        self.core.router().trail().came_from()
+    }
+
+    /// The node the focus on `id` belongs to: `id`, unless it is transient.
+    pub(crate) fn focus_home(&self, id: WidgetId) -> Option<WidgetId> {
+        self.core.router().trail().home(id)
+    }
+
+    /// Records that the transient node `id` (a menu, a drop-down list) stands
+    /// in for `home` while it holds the focus.
+    pub(crate) fn set_focus_home(&self, id: WidgetId, home: Option<WidgetId>) {
+        self.core.router().trail().set_home(id, home);
+    }
+
     /// Replaces a node's text, and marks the layouts dirty: the node's
     /// natural size may follow its text.
     pub fn set_text(&self, id: WidgetId, text: &str) {

@@ -5,10 +5,10 @@
 
 use std::rc::Rc;
 
+use super::focus::{close_and_return, dismiss, focus_level, focus_node, remember};
 use super::model::{self, Kind, Node};
 use super::open::{
-    close_all, close_levels_from, dismiss, focus_level, focus_node, invalidate_level, level_path,
-    open_bar, open_submenu,
+    close_all, close_levels_from, invalidate_level, level_path, open_bar, open_submenu,
 };
 use super::{MenuId, Runtime, layout};
 use crate::backend::Event;
@@ -58,6 +58,10 @@ pub(super) fn bar<M: 'static>(rt: &Rc<Runtime<M>>, event: &Event) -> Option<M> {
                 // focus it takes would otherwise strand the open popup.
                 close_all(rt);
             }
+            None
+        }
+        Event::SetFocus => {
+            remember(rt, rt.ui.focus_came_from());
             None
         }
         Event::KillFocus => {
@@ -149,7 +153,7 @@ fn popup_key<M: 'static>(rt: &Rc<Runtime<M>>, depth: usize, key: Key) -> Option<
             hovered.and_then(|index| activate(rt, depth, index))
         }
         Key::ESCAPE => {
-            close_all(rt);
+            close_and_return(rt);
             None
         }
         _ => None,
@@ -199,7 +203,7 @@ fn bar_key<M: 'static>(rt: &Rc<Runtime<M>>, key: Key) -> Option<M> {
             None
         }
         Key::ESCAPE => {
-            close_all(rt);
+            close_and_return(rt);
             None
         }
         _ => None,
@@ -253,9 +257,8 @@ fn hover<M: 'static>(rt: &Rc<Runtime<M>>, depth: usize, index: usize) {
         _ => {
             let had_submenu = rt.view.borrow().levels.len() > depth + 1;
             close_levels_from(rt, depth + 1);
-            // The closed submenu held the host's keyboard focus (a native popup
-            // is focused logically, not by taking activation); hand it back to
-            // this level, or the open menu would stop receiving keys.
+            // The closed submenu held the keyboard focus; hand it back to this
+            // level, or the open menu would stop receiving keys.
             if had_submenu {
                 focus_level(rt, depth);
             }
@@ -275,18 +278,18 @@ fn activate<M: 'static>(rt: &Rc<Runtime<M>>, depth: usize, index: usize) -> Opti
             None
         }
         Kind::Command => {
-            close_all(rt);
+            close_and_return(rt);
             emit_select(rt, info.id)
         }
         Kind::Check => {
             let checked = !info.checked;
             set_checked_at(rt, depth, index, checked);
-            close_all(rt);
+            close_and_return(rt);
             emit_toggle(rt, info.id, checked)
         }
         Kind::Radio => {
             set_checked_at(rt, depth, index, true);
-            close_all(rt);
+            close_and_return(rt);
             emit_toggle(rt, info.id, true)
         }
         Kind::Separator => None,

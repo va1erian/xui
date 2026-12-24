@@ -142,9 +142,10 @@ impl Shared {
         }
     }
 
-    /// A press on bare window takes the focus from a popup that holds it, as a
-    /// press outside the popup dismisses it. Any other holder keeps it.
-    fn dismiss_popup_focus(&self, window: WindowId) {
+    /// Takes the focus from a popup that holds it, which closes the popup: a
+    /// press on bare window or on the window's frame, or the window losing the
+    /// activation. Any other holder keeps it.
+    pub(super) fn dismiss_popup_focus(&self, window: WindowId) {
         let Some(holder) = self.focus_holder(window) else {
             return;
         };

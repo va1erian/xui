@@ -34,6 +34,12 @@ fn down(x: i32, y: i32) -> Event {
     }
 }
 
+/// Where a list of `count` rows goes under a box at the window's top left.
+fn below(ui: &Ui<u32>, count: i32) -> Rect {
+    let row = ROW.to_px(ui.dpi()).value();
+    Rect::new(0, 28, 120, 28 + row * count)
+}
+
 fn visible(backend: &HeadlessBackend, id: WidgetId) -> bool {
     backend.node(id).expect("node").3
 }
@@ -175,7 +181,7 @@ fn the_list_unrolls_open_and_rolls_shut() {
     let log = Rc::new(RefCell::new(Vec::new()));
     let rt = Runtime::primary(core, TestApp(Rc::clone(&log)));
     let popup = combo.popup.id();
-    let full = popup_rect(Rect::new(0, 0, 120, 28), ui.dpi(), 3);
+    let full = below(&ui, 3);
 
     rt.deliver(combo.id(), &down(5, 5));
     let start = popup_bounds(&backend, &combo);
@@ -221,10 +227,7 @@ fn without_a_clock_the_list_opens_and_closes_at_once() {
     let combo = ComboBox::new(&ui, Rect::new(0, 0, 120, 28), &["one", "two"]).unwrap();
     let rt = Runtime::primary(core, TestApp(Rc::default()));
     rt.deliver(combo.id(), &down(5, 5));
-    assert_eq!(
-        popup_bounds(&backend, &combo),
-        popup_rect(Rect::new(0, 0, 120, 28), ui.dpi(), 2)
-    );
+    assert_eq!(popup_bounds(&backend, &combo), below(&ui, 2));
     assert!(visible(&backend, combo.popup.id()));
     rt.deliver(combo.id(), &down(5, 5));
     assert!(!visible(&backend, combo.popup.id()));

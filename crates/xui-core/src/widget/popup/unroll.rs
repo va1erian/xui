@@ -4,10 +4,9 @@
 //!
 //! There is no per-node opacity or transform, so the effect is the node's own
 //! bounds: its height runs between [`START`] and the full height, hanging from
-//! the top edge. A popup is placed below its anchor, or clamped into the client
-//! area by shifting it, never flipped, so the top edge is always the one it
-//! hangs from. The popup's painter lays its rows out from the node's top, so
-//! growing the node reveals them.
+//! the edge next to its anchor. That is the top edge, except for a popup opened
+//! above its anchor ([`Unroll::set_upward`]). The popup's painter lays its rows
+//! out from the hanging edge, so growing the node reveals them.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -34,6 +33,8 @@ pub(crate) struct Unroll {
     shown: Cell<bool>,
     /// The node is rolling shut and hides when it lands.
     closing: Cell<bool>,
+    /// The popup hangs from its bottom edge.
+    upward: Cell<bool>,
 }
 
 impl Unroll {
@@ -44,7 +45,14 @@ impl Unroll {
             full: Cell::new(Rect::default()),
             shown: Cell::new(false),
             closing: Cell::new(false),
+            upward: Cell::new(false),
         })
+    }
+
+    /// Makes the popup grow upwards from its bottom edge, or downwards from its
+    /// top one (the default), from the next [`open`](Unroll::open) on.
+    pub(crate) fn set_upward(&self, upward: bool) {
+        self.upward.set(upward);
     }
 
     /// Shows node `id` and unrolls it to `full`; with `animate` false, or
@@ -135,13 +143,14 @@ impl Unroll {
     }
 
     fn rect<M: 'static>(&self, ui: &Ui<M>, progress: f32) -> Rect {
-        unrolled(self.full.get(), progress, START.to_px(ui.dpi()).value())
+        let start = START.to_px(ui.dpi()).value();
+        unrolled(self.full.get(), progress, start, self.upward.get())
     }
 }
 
 /// `full` cut to `progress` of the way from `start` high to its full height,
-/// from its top edge; exactly `full` at `1.0`.
-fn unrolled(full: Rect, progress: f32, start: i32) -> Rect {
+/// from its top edge, or its bottom one when `upward`; exactly `full` at `1.0`.
+fn unrolled(full: Rect, progress: f32, start: i32, upward: bool) -> Rect {
     let height = full.height();
     let start = start.min(height);
     let shown = if progress >= 1.0 {
@@ -149,7 +158,12 @@ fn unrolled(full: Rect, progress: f32, start: i32) -> Rect {
     } else {
         start + ((height - start) as f32 * progress.max(0.0)).round() as i32
     };
-    Rect::new(full.left, full.top, full.right, full.top + shown)
+    let top = if upward {
+        full.bottom - shown
+    } else {
+        full.top
+    };
+    Rect::new(full.left, top, full.right, top + shown)
 }
 
 #[cfg(test)]
@@ -159,11 +173,20 @@ mod tests {
     #[test]
     fn an_unrolled_popup_grows_from_its_top_edge() {
         let full = Rect::new(10, 20, 110, 220);
-        assert_eq!(unrolled(full, 0.0, 8), Rect::new(10, 20, 110, 28));
-        assert_eq!(unrolled(full, 0.5, 8), Rect::new(10, 20, 110, 124));
-        assert_eq!(unrolled(full, 1.0, 8), full);
-        assert_eq!(unrolled(full, -1.0, 8), unrolled(full, 0.0, 8));
+        let down = |progress| unrolled(full, progress, 8, false);
+        assert_eq!(down(0.0), Rect::new(10, 20, 110, 28));
+        assert_eq!(down(0.5), Rect::new(10, 20, 110, 124));
+        assert_eq!(down(1.0), full);
+        assert_eq!(down(-1.0), down(0.0));
         let short = Rect::new(0, 0, 50, 5);
-        assert_eq!(unrolled(short, 0.0, 8), short, "never taller than itself");
+        assert_eq!(unrolled(short, 0.0, 8, false), short, "never taller");
+    }
+
+    #[test]
+    fn an_upward_popup_grows_from_its_bottom_edge() {
+        let full = Rect::new(10, 20, 110, 220);
+        assert_eq!(unrolled(full, 0.0, 8, true), Rect::new(10, 212, 110, 220));
+        assert_eq!(unrolled(full, 0.5, 8, true), Rect::new(10, 116, 110, 220));
+        assert_eq!(unrolled(full, 1.0, 8, true), full);
     }
 }

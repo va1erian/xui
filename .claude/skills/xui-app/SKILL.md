@@ -69,9 +69,8 @@ fn main() -> Result<()> {
   `tabs().page(title, layout)`, `split(a, b)`. `absolute()` with `.at(x, y, w, h)`
   and `.anchor(..)` is the one free-placement container: a designer surface or
   a custom painter's hit regions.
-- **Themed by default.** Use semantic tokens only; owner-draw with the
-  `Canvas` API in a `build(|ui| ...)` widget if a native part ignores dark
-  mode. Check both themes with `XUI_SNAPSHOT` (light and dark PNGs).
+- **Themed by default.** Use semantic tokens only, also when painting with
+  the `Canvas` API in a `build(|ui| ...)` widget. Check both themes with `XUI_SNAPSHOT` (light and dark PNGs).
 
 ## Verifying without a window
 

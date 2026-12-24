@@ -10,7 +10,7 @@ hands it to `xui_core::run_app`.
 | `WinitBackend` | `xui-canvas` | `winit` | `tiny-skia` → `softbuffer`, or GL | no | no |
 | `OffscreenBackend` | `xui-canvas` | none | `tiny-skia` into an RGBA surface | no | no |
 | `GlWidget` host | `xui-canvas` | `winit` | `glow`/OpenGL (whole client area) | no | no |
-| `D2dBackend` | `xui-d2d` | one Win32 window | Direct2D and DirectWrite | no | yes |
+| `D2dBackend` | `xui-d2d` | one Win32 window | Direct2D and DirectWrite | yes (`HWND`) | yes |
 
 Every backend runs the **same portable widgets**. This is the point of the
 split: an app written against `xui-core` works on Windows, on Linux/macOS through
@@ -186,7 +186,7 @@ Intel Core Ultra 7 desktop, Windows 11), an idle frame costs 0 ms and a card
 moved one pixel about 0.4 ms on the flat themes and about 2.6 ms on
 Midnight (whose rounded, gradient faces cost more to paint), where every frame
 used to composite the whole window, clone it and convert it: about 4 to 6 ms,
-machine dependent. A forced repaint of the whole window is about 1.3 on the flat themes and 10 on Midnight ms.
+machine dependent. A forced repaint of the whole window is about 1.3 ms on the flat themes and 10 ms on Midnight.
 
 **The scene.** Nodes are kept by id, with their paint order (a raise is cheap)
 and their children, so a lookup, a destroy cascade and a frame's planning are
@@ -259,8 +259,10 @@ holder, `SetFocus` to the new one) before the node sees the press, and
 one from inside that `KillFocus` (a menu uses it to tell the focus moving to its
 bar or another level from the user clicking away). A press where no node can
 take the focus (bare window, a drag region, the resize frame) takes it from a
-popup surface that holds it and from no other holder, so a menu closes on a
-click outside it while an edit keeps typing. A session driven headlessly
+popup surface that holds it and from no other holder, so a menu or a combo box's
+list closes on a click outside it while an edit keeps typing. The windowed
+backends do the same when the window loses the focus, and `D2dBackend` on a press
+on the title bar or a border. A session driven headlessly
 therefore shows the focus rings, carets and hover states of a real one.
 
 **Presenting.** A window keeps its frame between frames, and a frame with no

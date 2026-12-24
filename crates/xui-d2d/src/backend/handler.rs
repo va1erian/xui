@@ -6,13 +6,15 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_ACTIVATE, WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND,
     WM_INPUT, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP,
     WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL,
-    WM_MOVE, WM_PAINT, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR, WM_SIZE,
+    WM_MOVE, WM_NCLBUTTONDOWN, WM_NCMBUTTONDOWN, WM_NCRBUTTONDOWN, WM_PAINT, WM_RBUTTONDBLCLK,
+    WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCHAR,
     WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN, WM_XBUTTONUP,
 };
 use xui_core::backend::{Event, WidgetId, WindowId};
 use xui_core::message::{Modifiers, MouseButton};
 
 use super::Shared;
+use crate::sys::settings;
 use crate::sys::window::{self, Hwnd, Msg, WM_WAKE};
 
 /// `SIZE_MINIMIZED`, the `wparam` of a `WM_SIZE` for a minimised window.
@@ -135,8 +137,15 @@ impl Shared {
                 );
                 Some(0)
             }
-            WM_KEYDOWN | WM_SYSKEYDOWN => self.key_down(window, msg, msg.id == WM_SYSKEYDOWN),
-            WM_KEYUP | WM_SYSKEYUP => self.key_up(window, msg, msg.id == WM_SYSKEYUP),
+            WM_KEYDOWN | WM_SYSKEYDOWN => {
+                let result = self.key_down(window, msg, msg.id == WM_SYSKEYDOWN);
+                self.sys_char.after_key(msg.id, result)
+            }
+            WM_KEYUP | WM_SYSKEYUP => {
+                let result = self.key_up(window, msg, msg.id == WM_SYSKEYUP);
+                self.sys_char.after_key(msg.id, result)
+            }
+            WM_SYSCHAR => self.sys_char.character(),
             WM_CHAR => {
                 self.character(window, msg.wparam as u16);
                 Some(0)
@@ -165,6 +174,9 @@ impl Shared {
                 if !active {
                     self.swallow_escape.set(false);
                     self.unlock_window(window, true);
+                    self.deactivating.set(true);
+                    self.dismiss_popup_focus(window);
+                    self.deactivating.set(false);
                 }
                 let minimized = (msg.wparam >> 16) & 0xFFFF != 0;
                 self.deliver(
@@ -172,6 +184,11 @@ impl Shared {
                     WidgetId::NONE,
                     &Event::Activate { active, minimized },
                 );
+                None
+            }
+            WM_NCLBUTTONDOWN | WM_NCRBUTTONDOWN | WM_NCMBUTTONDOWN => {
+                // The title bar and the borders are outside every popup.
+                self.dismiss_popup_focus(window);
                 None
             }
             WM_CAPTURECHANGED => {
@@ -187,6 +204,12 @@ impl Shared {
                     self.deliver(window, id, &Event::CaptureChanged);
                 }
                 Some(0)
+            }
+            WM_SETTINGCHANGE => {
+                if settings::is_color_change(msg.lparam) {
+                    self.system_theme_changed(window);
+                }
+                None
             }
             WM_WAKE => {
                 self.deliver(window, WidgetId::NONE, &Event::Wake);

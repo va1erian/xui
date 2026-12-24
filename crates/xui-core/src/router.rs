@@ -13,6 +13,11 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::backend::{Event, WidgetId};
+use crate::theme::Theme;
+
+mod trail;
+
+use trail::FocusTrail;
 
 /// A handler that consumes a widget's node events, returning whether it did.
 type Handler = Rc<dyn Fn(&Event) -> bool>;
@@ -29,6 +34,14 @@ pub trait WidgetHost {
     /// bubbling to a parent is not implemented yet, so a backend that gets
     /// `false` may, for example, fall through to its platform default.
     fn deliver(&self, target: WidgetId, event: &Event) -> bool;
+
+    /// The system's theme changed while the window was open: `theme` is what
+    /// [`Backend::system_theme`](crate::backend::Backend::system_theme) would
+    /// answer now. A backend that watches the setting calls this; the host
+    /// decides whether its window follows. The default does nothing.
+    fn system_theme_changed(&self, theme: Theme) {
+        let _ = theme;
+    }
 }
 
 /// What to run when something happens to a node or to anything nested in it.
@@ -77,6 +90,7 @@ pub struct Router {
     handlers: RefCell<HashMap<u64, Vec<(Token, Handler)>>>,
     presses: Rc<Watchers>,
     creations: Rc<Watchers>,
+    trail: Rc<FocusTrail>,
     next_token: Cell<Token>,
 }
 
@@ -93,6 +107,7 @@ impl Router {
         Router {
             presses: Rc::clone(&host.presses),
             creations: Rc::clone(&host.creations),
+            trail: Rc::clone(&host.trail),
             ..Router::default()
         }
     }
@@ -141,6 +156,12 @@ impl Router {
         self.handlers.borrow_mut().remove(&id.raw());
         self.presses.remove(id);
         self.creations.remove(id);
+        self.trail.forget(id);
+    }
+
+    /// Where the keyboard focus has been in this window.
+    pub(crate) fn trail(&self) -> &FocusTrail {
+        &self.trail
     }
 
     /// The containers that are told of a press inside them, until they are
@@ -158,6 +179,7 @@ impl Router {
     /// Offers `event` to every handler for `id`, returning whether any
     /// consumed it. An unregistered target consumes nothing.
     pub fn dispatch(&self, id: WidgetId, event: &Event) -> bool {
+        self.trail.observe(id, event);
         let handlers = self.handlers.borrow().get(&id.raw()).cloned();
         match handlers {
             Some(handlers) => handlers

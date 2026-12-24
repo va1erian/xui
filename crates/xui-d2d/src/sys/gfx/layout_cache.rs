@@ -63,9 +63,18 @@ fn hash_of(text: &str, p: &TextParams<'_>, width: f32, height: f32) -> u64 {
     hasher.finish()
 }
 
+/// The advance width, height and first baseline of a layout.
+pub(super) type Extent = (f32, f32, f32);
+
+struct Entry {
+    key: Key,
+    layout: IDWriteTextLayout,
+    /// Kept once the layout has been measured.
+    extent: Option<Extent>,
+}
+
 thread_local! {
-    static LAYOUTS: RefCell<HashMap<u64, (Key, IDWriteTextLayout)>> =
-        RefCell::new(HashMap::new());
+    static LAYOUTS: RefCell<HashMap<u64, Entry>> = RefCell::new(HashMap::new());
 }
 
 /// Drops every cached layout.
@@ -87,8 +96,8 @@ pub(super) fn shape_cached(
         cache
             .borrow()
             .get(&hash)
-            .filter(|(key, _)| key.matches(text, params, width, height))
-            .map(|(_, layout)| layout.clone())
+            .filter(|entry| entry.key.matches(text, params, width, height))
+            .map(|entry| entry.layout.clone())
     });
     if found.is_some() {
         return found;
@@ -111,9 +120,45 @@ pub(super) fn shape_cached(
         if cache.len() >= MAX_LAYOUTS {
             cache.clear();
         }
-        cache.insert(hash, (key, layout.clone()));
+        let entry = Entry {
+            key,
+            layout: layout.clone(),
+            extent: None,
+        };
+        cache.insert(hash, entry);
     });
     Some(layout)
+}
+
+/// The extent of `text` in an unbounded box, asked of `measure` only when the
+/// cached layout has not been measured yet.
+pub(super) fn extent_cached(
+    factory: &IDWriteFactory,
+    text: &str,
+    params: &TextParams<'_>,
+    measure: impl FnOnce(&IDWriteTextLayout) -> Option<Extent>,
+) -> Option<Extent> {
+    let (width, height) = (f32::MAX, f32::MAX);
+    let hash = hash_of(text, params, width, height);
+    let known = LAYOUTS.with(|cache| {
+        cache
+            .borrow()
+            .get(&hash)
+            .filter(|entry| entry.key.matches(text, params, width, height))
+            .and_then(|entry| entry.extent)
+    });
+    if known.is_some() {
+        return known;
+    }
+    let extent = measure(&shape_cached(factory, text, params, width, height)?)?;
+    LAYOUTS.with(|cache| {
+        if let Some(entry) = cache.borrow_mut().get_mut(&hash)
+            && entry.key.matches(text, params, width, height)
+        {
+            entry.extent = Some(extent);
+        }
+    });
+    Some(extent)
 }
 
 #[cfg(test)]
@@ -150,6 +195,22 @@ mod tests {
         assert_ne!(raw("Cache me", &p, 120.0), Some(first), "another box");
         let bold = TextParams { weight: 700, ..p };
         assert_ne!(raw("Cache me", &bold, 100.0), Some(first), "another weight");
+    }
+
+    #[test]
+    fn a_text_is_measured_once() {
+        let p = params();
+        let mut measured = 0;
+        for _ in 0..2 {
+            let extent = factory::with(|f| {
+                extent_cached(&f.dwrite, "Measure me", &p, |_| {
+                    measured += 1;
+                    Some((1.0, 2.0, 3.0))
+                })
+            });
+            assert_eq!(extent.flatten(), Some((1.0, 2.0, 3.0)));
+        }
+        assert_eq!(measured, 1);
     }
 
     #[test]

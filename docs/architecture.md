@@ -160,7 +160,8 @@ Container widgets own their children and arrange them:
 - `Tabs` docks a strip and shows only the selected page's layout.
 - `ScrollView` measures its layout at its width, clips descendants and
   scrolls (`scroll(layout)`).
-- `Dialog`, `Menu`, `ComboBox` and `Tooltip` share the popup elevation helper.
+- `Menu`, `ComboBox` and `Tooltip` share the popup elevation helper: a drop
+  shadow, an opaque face and a border.
 
 On top of that arithmetic, `xui_core::arrange` is how apps lay windows out:
 nest `row()`/`column()`/`grid()`/`wrap()`/`overlay()`/`stack()` layouts of

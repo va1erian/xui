@@ -64,6 +64,16 @@ struct SinkWindow {
     /// Whether the window is enabled. A modal opener is disabled while its
     /// child runs.
     enabled: bool,
+    /// The window it was opened as a modal one of.
+    owner: Option<WindowId>,
+}
+
+/// One change to a window, in the order they were made.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum WindowCall {
+    Enabled(WindowId, bool),
+    Themed(WindowId),
+    Closed(WindowId),
 }
 
 /// What the headless backend recorded so far.
@@ -80,6 +90,10 @@ struct State {
     captured: Option<WidgetId>,
     pointer_lock: Option<WidgetId>,
     moves: u32,
+    /// The window changes made, for tests of their order.
+    window_calls: Vec<WindowCall>,
+    /// Run by `run_modal`: what happens while the modal loop runs.
+    modal_hook: Option<Rc<dyn Fn(WindowId)>>,
     /// Run inside every `apply_moves`, after the moves are recorded.
     move_hook: Option<std::rc::Rc<dyn Fn()>>,
     invalidations: u32,
@@ -125,6 +139,35 @@ impl HeadlessBackend {
         self.state.borrow_mut().move_hook = Some(std::rc::Rc::new(hook));
     }
 
+    /// Runs `hook` inside every later `run_modal`, given the modal window: a
+    /// stand-in for what the user does while the loop runs.
+    pub(crate) fn on_modal(&self, hook: impl Fn(WindowId) + 'static) {
+        self.state.borrow_mut().modal_hook = Some(Rc::new(hook));
+    }
+
+    /// The window changes made so far.
+    pub(crate) fn window_calls(&self) -> Vec<WindowCall> {
+        self.state.borrow().window_calls.clone()
+    }
+
+    /// The window `window` was opened as a modal one of.
+    pub(crate) fn window_owner(&self, window: WindowId) -> Option<WindowId> {
+        self.state.borrow().windows.get(&window.raw())?.owner
+    }
+
+    /// Tells `window`'s sink that the system's theme is now `theme`.
+    pub(crate) fn change_system_theme(&self, window: WindowId, theme: Theme) {
+        let sink = self
+            .state
+            .borrow()
+            .windows
+            .get(&window.raw())
+            .and_then(|w| w.sink.clone());
+        if let Some(sink) = sink {
+            sink.system_theme_changed(theme);
+        }
+    }
+
     /// An empty backend.
     pub fn new() -> HeadlessBackend {
         HeadlessBackend {
@@ -137,6 +180,8 @@ impl HeadlessBackend {
                 captured: None,
                 pointer_lock: None,
                 moves: 0,
+                window_calls: Vec::new(),
+                modal_hook: None,
                 move_hook: None,
                 invalidations: 0,
                 windows: HashMap::new(),

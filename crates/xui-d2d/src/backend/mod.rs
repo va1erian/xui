@@ -65,10 +65,15 @@ pub(crate) struct Shared {
     /// The nodes that own a native child window.
     surfaces: RefCell<HashMap<WidgetId, Surface>>,
     captured: Cell<Option<WidgetId>>,
+    /// A window is losing the activation: focusing a node must not call
+    /// `SetFocus`, which would take the activation back.
+    deactivating: Cell<bool>,
     /// The node that holds the pointer lock.
     locked: Cell<Option<WidgetId>>,
     /// An `Esc` that ended a lock: its `WM_CHAR` and key-up are swallowed too.
     swallow_escape: Cell<bool>,
+    /// The character of a handled system key, to be swallowed.
+    sys_char: keys::SysChar,
     /// Native child windows given up by their node but still held, by window.
     orphans: RefCell<Vec<(WindowId, std::sync::Weak<SurfaceWindow>)>>,
     /// Timer id to the window that owns it.
@@ -133,8 +138,10 @@ impl D2dBackend {
                 scene: RefCell::new(Scene::default()),
                 surfaces: RefCell::new(HashMap::new()),
                 captured: Cell::new(None),
+                deactivating: Cell::new(false),
                 locked: Cell::new(None),
                 swallow_escape: Cell::new(false),
+                sys_char: keys::SysChar::default(),
                 orphans: RefCell::new(Vec::new()),
                 timers: RefCell::new(HashMap::new()),
                 pacer: RefCell::new(frames::Pacer::default()),

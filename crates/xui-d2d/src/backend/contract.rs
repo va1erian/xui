@@ -72,7 +72,11 @@ impl Backend for D2dBackend {
     }
 
     fn open_window(&self, spec: &PlatformSpec) -> Result<WindowId> {
-        self.shared.open(spec)
+        self.shared.open(spec, None)
+    }
+
+    fn open_modal_window(&self, spec: &PlatformSpec, owner: WindowId) -> Result<WindowId> {
+        self.shared.open(spec, Some(owner))
     }
 
     fn close_window(&self, window: WindowId) {
@@ -182,7 +186,7 @@ impl Backend for D2dBackend {
     fn apply_moves(&self, window: WindowId, moves: &[(WidgetId, Rect)]) {
         let mut resized = Vec::new();
         for (id, rect) in moves {
-            let before = self.shared.scene.borrow().absolute_bounds(*id);
+            let before = self.shared.scene.borrow().shown_area(*id);
             let previous = {
                 let mut scene = self.shared.scene.borrow_mut();
                 scene
@@ -216,12 +220,13 @@ impl Backend for D2dBackend {
     }
 
     fn set_visible(&self, id: WidgetId, visible: bool) {
-        self.with_node(id, |node| node.visible = visible);
-        self.place_surfaces_of(id);
+        let areas = self.shared.scene.borrow_mut().set_visible(id, visible);
+        self.shared.repaint_change(id, areas);
     }
 
     fn set_enabled(&self, id: WidgetId, enabled: bool) {
-        self.with_node(id, |node| node.enabled = enabled);
+        let areas = self.shared.scene.borrow_mut().set_enabled(id, enabled);
+        self.shared.repaint_change(id, areas);
     }
 
     fn raise(&self, id: WidgetId) {
@@ -242,8 +247,8 @@ impl Backend for D2dBackend {
     }
 
     fn set_clip(&self, id: WidgetId, rect: Option<Rect>) {
-        self.with_node(id, |node| node.clip = rect);
-        self.place_surfaces_of(id);
+        let areas = self.shared.scene.borrow_mut().set_clip(id, rect);
+        self.shared.repaint_change(id, areas);
     }
 
     fn set_pointer_lock(&self, id: WidgetId, locked: bool) {
@@ -286,10 +291,9 @@ impl Backend for D2dBackend {
     }
 
     fn focus(&self, id: WidgetId) {
-        if let Some(hwnd) = self
-            .shared
-            .window_of(id)
-            .and_then(|w| self.shared.hwnd_of(w))
+        let window = self.shared.window_of(id);
+        if !self.shared.deactivating.get()
+            && let Some(hwnd) = window.and_then(|w| self.shared.hwnd_of(w))
         {
             sys::focus(hwnd);
         }
@@ -301,7 +305,8 @@ impl Backend for D2dBackend {
     }
 
     fn set_text(&self, id: WidgetId, text: &str) {
-        self.with_node(id, |node| node.text = text.to_owned());
+        let areas = self.shared.scene.borrow_mut().set_text(id, text);
+        self.shared.repaint_change(id, areas);
     }
 
     fn text(&self, id: WidgetId) -> String {
@@ -338,7 +343,7 @@ impl Backend for D2dBackend {
     }
 
     fn invalidate_rect(&self, id: WidgetId, rect: Rect) {
-        let origin = self.shared.scene.borrow().absolute_bounds(id);
+        let origin = self.shared.scene.borrow().shown_area(id);
         if let (Some(window), Some(origin)) = (self.shared.window_of(id), origin) {
             self.shared
                 .invalidate_area(window, rect.offset(origin.left, origin.top));
@@ -346,7 +351,10 @@ impl Backend for D2dBackend {
     }
 
     fn set_painter(&self, id: WidgetId, painter: Painter) {
-        self.with_node(id, |node| node.painter = Some(painter));
+        if let Some(node) = self.shared.scene.borrow_mut().get_mut(id) {
+            node.painter = Some(painter);
+        }
+        self.shared.invalidate(id);
     }
 
     fn measure_text(&self, text: &str, style: &TextStyle, dpi: u32) -> TextMetrics {
@@ -451,14 +459,6 @@ impl D2dBackend {
         if let Some(window) = self.shared.window_of(id) {
             self.shared.place_surfaces(window);
         }
-    }
-
-    /// Changes a node and repaints it.
-    fn with_node(&self, id: WidgetId, change: impl FnOnce(&mut Node)) {
-        if let Some(node) = self.shared.scene.borrow_mut().get_mut(id) {
-            change(node);
-        }
-        self.shared.invalidate(id);
     }
 }
 
