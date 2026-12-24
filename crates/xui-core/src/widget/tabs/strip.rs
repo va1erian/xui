@@ -145,7 +145,8 @@ pub(super) fn paint_strip<M>(s: &Shared<M>, canvas: &mut dyn Canvas, theme: Them
     );
 }
 
-/// Handles strip input: hover highlights, a click selects, a drag pulls out.
+/// Handles strip input: hover highlights, a click selects, a drag pulls out and
+/// a middle click is the host's.
 pub(super) fn strip_event<M: 'static>(s: &Rc<Shared<M>>, ui: &Ui<M>, event: &Event) -> Option<M> {
     if ui.is_design_mode() && event.is_input() {
         return None;
@@ -160,6 +161,22 @@ pub(super) fn strip_event<M: 'static>(s: &Rc<Shared<M>>, ui: &Ui<M>, event: &Eve
                 s.pull.press(ui, s, index);
             }
         }
+        // The second press of two quick clicks is a double click.
+        Event::MouseDown {
+            x,
+            button: MouseButton::Middle,
+            ..
+        }
+        | Event::MouseDoubleClick {
+            x,
+            button: MouseButton::Middle,
+            ..
+        } => s.middle.press(tab_at(s, *x)),
+        Event::MouseUp {
+            x,
+            button: MouseButton::Middle,
+            ..
+        } => return s.middle.release(tab_at(s, *x)),
         Event::MouseMove { x, y, .. } => {
             s.pull.drag(ui, s, *y);
             let hover = tab_at(s, *x);
@@ -169,6 +186,7 @@ pub(super) fn strip_event<M: 'static>(s: &Rc<Shared<M>>, ui: &Ui<M>, event: &Eve
             }
         }
         Event::MouseLeave => {
+            s.middle.cancel();
             if s.hover.replace(None).is_some() {
                 ui.invalidate(s.strip_id);
             }

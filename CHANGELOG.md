@@ -19,6 +19,9 @@
   its title and its closing, and drops it. See the `embed` example.
 - **Tabs can be pulled out.** `Tabs::on_pull` (and `tabs().on_pull(..)`) reports
   a tab dragged out of the strip.
+- **Tabs report middle clicks.** `Tabs::on_middle_click` (and
+  `tabs().on_middle_click(..)`) reports the tab clicked, for an app that closes
+  its page.
 - **An animation driver.** `motion::Animated` is a value that eases to its
   latest target and can be turned round mid-flight; `Ui::animate` (and
   `animate_with`, which also runs a closure per frame) starts one and repaints
