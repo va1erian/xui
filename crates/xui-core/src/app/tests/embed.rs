@@ -262,3 +262,21 @@ fn dropping_a_guest_drops_its_app_and_its_timers() {
     backend.inject(window, node, Event::SetFocus);
     drop(host);
 }
+
+#[test]
+fn a_key_nobody_in_a_guest_handles_is_left_to_the_platform() {
+    let stage = Stage::new();
+    let press = |key| Event::KeyDown {
+        key,
+        modifiers: Modifiers {
+            alt: true,
+            ..Modifiers::NONE
+        },
+        repeat: 1,
+        system: true,
+    };
+    let target = stage.button.get().id();
+    assert!(!stage.host.deliver(target, &press(Key::SPACE)), "Alt+Space");
+    assert!(stage.host.deliver(target, &press(Key::S)), "the guest's");
+    assert!(stage.host.deliver(target, &press(Key::O)), "the host's");
+}

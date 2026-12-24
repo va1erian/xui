@@ -116,5 +116,7 @@ fn a_window_a_guest_opens_takes_after_the_host() {
             Some(Theme::midnight()),
             "embedded first: {embed_first}"
         );
+        // The next round's backend hands out the same window ids.
+        child.close();
     }
 }

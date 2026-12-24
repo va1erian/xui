@@ -135,8 +135,7 @@ impl<A: App> Runtime<A> {
             && !self.core.router.knows(target)
             && let Some(guest) = self.core.guest_with(target)
         {
-            guest.pass(target, event);
-            return true;
+            return guest.pass(target, event);
         }
         if let Event::Timer { id } = event
             && let Some(guest) = self.core.guests().iter().find(|g| g.owns_timer(*id))
