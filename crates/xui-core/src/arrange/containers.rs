@@ -210,6 +210,14 @@ impl<M: 'static> TabsBuild<M> {
         self
     }
 
+    /// Raises `f(index)` when the user clicks a tab with the middle button.
+    pub fn on_middle_click(mut self, f: impl Fn(usize) -> M + 'static) -> TabsBuild<M> {
+        self.build = self
+            .build
+            .then(move |tabs| tabs.on_middle_click(move |index| Some(f(index))));
+        self
+    }
+
     /// Fills `handle` with the container when it is created.
     pub fn bind(mut self, handle: &Handle<Tabs<M>>) -> TabsBuild<M> {
         self.build = self.build.bind(handle);

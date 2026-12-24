@@ -1,5 +1,6 @@
 //! Demonstrates the portable [`Tabs`] container: each page holds a label laid
-//! out by its own layout, and changing tab updates a result label.
+//! out by its own layout, and changing tab, or clicking one with the middle
+//! button, updates a result label.
 //!
 //! Run with:
 //!
@@ -12,6 +13,7 @@ use xui::prelude::*;
 #[derive(Clone)]
 enum Msg {
     Tab(usize),
+    MiddleClick(usize),
 }
 
 #[derive(Default)]
@@ -23,12 +25,13 @@ impl App for Demo {
     type Msg = Msg;
 
     fn update(&mut self, msg: Msg, _ui: &mut Ui<Msg>) {
-        match msg {
-            Msg::Tab(index) => {
-                let name = if index == 0 { "General" } else { "Advanced" };
-                self.result.get().set_text(&format!("Tab {index}: {name}"));
-            }
-        }
+        let (what, index) = match msg {
+            Msg::Tab(index) => ("Tab", index),
+            Msg::MiddleClick(index) => ("Middle click on tab", index),
+        };
+        let name = if index == 0 { "General" } else { "Advanced" };
+        let text = format!("{what} {index}: {name}");
+        self.result.get().set_text(&text);
     }
 }
 
@@ -41,6 +44,7 @@ fn main() -> Result<()> {
                     .page("General", column().child(label("General page")))
                     .page("Advanced", column().child(label("Advanced page")))
                     .on_change(Msg::Tab)
+                    .on_middle_click(Msg::MiddleClick)
                     .height(224),
                 label("Tab 0: General").bind(&demo.result),
             )),

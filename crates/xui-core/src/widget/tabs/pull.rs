@@ -35,6 +35,11 @@ impl<M: 'static> Pull<M> {
         }
     }
 
+    /// Whether the left button holds a tab.
+    pub(super) fn holds(&self) -> bool {
+        self.held.get().is_some()
+    }
+
     /// The tab that letting go of now would pull out.
     pub(super) fn leaving(&self) -> Option<usize> {
         self.held.get().filter(|held| held.out).map(|h| h.index)

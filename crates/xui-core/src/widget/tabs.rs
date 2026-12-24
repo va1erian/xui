@@ -6,8 +6,10 @@
 //! registered with [`Tabs::page`]. The selected page's children fill the page
 //! area below the strip; every other page's children are hidden, so they take
 //! no space and cannot receive focus. [`Tabs::on_change`] maps a selection to
-//! the app's message, and [`Tabs::on_pull`] a tab dragged out of the strip.
+//! the app's message, [`Tabs::on_pull`] a tab dragged out of the strip and
+//! [`Tabs::on_middle_click`] a middle click on a tab.
 
+mod middle;
 mod pages;
 mod pull;
 mod slide;
@@ -18,6 +20,7 @@ mod tests;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use self::middle::Middle;
 use self::pull::Pull;
 use self::slide::Slide;
 use self::strip::{Underline, paint_strip, select_tab, strip_event};
@@ -61,6 +64,8 @@ struct Shared<M: 'static> {
     slide: Slide,
     /// The drag that takes a tab out of the strip.
     pull: Pull<M>,
+    /// The middle click on a tab.
+    middle: Middle<M>,
     on_change: ChangeMapper<M>,
 }
 
@@ -95,6 +100,7 @@ impl<M: 'static> Tabs<M> {
             underline: Underline::new(),
             slide: Slide::new(),
             pull: Pull::new(),
+            middle: Middle::new(),
             on_change: RefCell::new(None),
         });
         {
@@ -191,6 +197,7 @@ impl<M: 'static> Tabs<M> {
             s.selected.set(remaining.saturating_sub(1));
         }
         s.hover.set(None);
+        s.middle.cancel();
         relayout(&self.scoped, s);
         Some(self.drop_layouts(children))
     }
