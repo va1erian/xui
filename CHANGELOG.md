@@ -7,8 +7,9 @@
 - **Code editor gutter clicks.** `Editor::on_gutter_click` reports a left press
   on the line-number gutter as a zero-based line, for example to toggle a
   breakpoint. With it set, such a press focuses the editor without moving the
-  caret or selection, and a double click reports twice; without it, nothing
-  changes. The notepad example toggles breakpoint markers with it.
+  caret or selection, a double click reports twice and the corner beside the
+  horizontal scrollbar does nothing; without it, nothing changes. The notepad
+  example toggles breakpoint markers with it.
 - **Dockable panels.** `dock_area(center)` with `dock_panel(key, title,
   content)` is a `DockArea`: panels docked at any side of some content or
   floating over it, which the user drags, docks, floats, resizes and closes.
@@ -209,6 +210,12 @@
 
 ### Fixed
 
+- **Code editor clicks after a stale scroll offset.** After a smaller font or a
+  shorter text left the view scrolled past the end (`set_options`,
+  `insert_text`), the painter and the mouse disagreed about the first visible
+  line, so a click landed lines away from the one under the pointer. Both now
+  show the last full page, rather than the painter leaving blank space below
+  the text, and the first wheel notch moves from there.
 - **A combo box's list closes on a press outside it.** The open list is now a
   popup that holds the keyboard focus, so a press on another widget or on bare
   window closes it; it used to stay open. It also hides a native surface it

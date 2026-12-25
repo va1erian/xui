@@ -12,6 +12,11 @@ regex = "1"
 ropey = "1"
 xui-core = { path = "../xui-core" }
 
+# Runs the unit tests of the notepad's commands with the crate's tests.
+[[example]]
+name = "notepad"
+test = true
+
 [features]
 # The hand-written, line-incremental Rhai lexer (`lexer::RhaiHighlighter`).
 # It is off by default, so a plain-text editor carries no language rules.

@@ -100,7 +100,7 @@ fn paint_local(
         state.buffer.max_line_cols(state.options.tab_width),
         dpi,
     );
-    let first_line = state.view.first_line.min(line_count.saturating_sub(1));
+    let first_line = viewport.first_line(state.view.first_line, line_count);
     let last_line = (first_line + viewport.visible_lines).min(line_count);
     let first_col = state.view.first_col;
 

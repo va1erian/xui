@@ -13,6 +13,8 @@
 
 mod edit;
 mod find;
+#[cfg(test)]
+mod tests;
 
 use std::path::{Path, PathBuf};
 
@@ -212,7 +214,7 @@ fn show_breakpoints(app: &Notepad) {
     let markers = app
         .breakpoints
         .iter()
-        .map(|&line| Marker::new(line, 0, 0, MarkerKind::Breakpoint));
+        .map(|&line| Marker::line(line, MarkerKind::Breakpoint));
     app.editor.set_markers(markers.collect());
 }
 

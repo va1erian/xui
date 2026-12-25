@@ -115,6 +115,20 @@ pub struct Viewport {
 }
 
 impl Viewport {
+    /// The first line on screen when the view is scrolled to `scrolled`.
+    ///
+    /// The stored offset can be past the end (a smaller font or a shorter text
+    /// since it was set), so painting and hit-testing must both read it through
+    /// here, or a press lands on a line other than the one drawn under it.
+    pub(crate) fn first_line(&self, scrolled: usize, line_count: usize) -> usize {
+        scrolled.min(self.max_first_line(line_count))
+    }
+
+    /// The furthest the view scrolls: the last line sits at the bottom.
+    pub(crate) fn max_first_line(&self, line_count: usize) -> usize {
+        line_count.saturating_sub(self.visible_lines)
+    }
+
     /// Splits `bounds` into gutter, text area and scrollbars.
     pub fn split(
         bounds: Rect,

@@ -162,10 +162,13 @@ impl<M: 'static> Editor<M> {
     /// Maps a left press on the line-number gutter to the app's message, for
     /// example to toggle a breakpoint. The closure receives the zero-based
     /// line, as [`Marker::line`](crate::Marker) counts; presses below the last
-    /// line are not reported.
+    /// line, or in the strip under the last whole line in view, are not
+    /// reported.
     ///
     /// With a mapper set, a gutter press focuses the editor but leaves the
-    /// caret and selection alone, and each press of a double click counts.
+    /// caret and selection alone, and each press of a double click counts. A
+    /// press in the corner under the gutter, beside the horizontal scrollbar,
+    /// reports nothing and leaves them alone too.
     /// Without one, a gutter press places the caret.
     ///
     /// The closure may call back into this editor, for instance

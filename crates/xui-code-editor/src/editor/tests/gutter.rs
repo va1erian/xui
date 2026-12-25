@@ -27,24 +27,25 @@ impl App for Lines {
 }
 
 /// An editor under test, its line height and what reached `update`.
-struct Fixture {
-    editor: Rc<Editor<usize>>,
-    line_height: i32,
+#[derive(Clone)]
+pub(super) struct Fixture {
+    pub(super) editor: Rc<Editor<usize>>,
+    pub(super) line_height: i32,
     lines: Rc<RefCell<Vec<usize>>>,
 }
 
 impl Fixture {
     /// The window y of the middle of the `row`th visible line.
-    fn y(&self, row: i32) -> i32 {
+    pub(super) fn y(&self, row: i32) -> i32 {
         row * self.line_height + self.line_height / 2
     }
 
     /// Clicks the gutter beside the `row`th visible line.
-    fn click_gutter(&self, stage: &Stage<'_, usize>, row: i32) {
+    pub(super) fn click_gutter(&self, stage: &Stage<'_, usize>, row: i32) {
         stage.click(4, self.y(row));
     }
 
-    fn reported(&self) -> Vec<usize> {
+    pub(super) fn reported(&self) -> Vec<usize> {
         self.lines.borrow().clone()
     }
 
@@ -55,7 +56,7 @@ impl Fixture {
 
 /// Runs `check` on a 300x200 editor over `count` lines. With `mapped`, the
 /// mapper marks the clicked line from inside the call and raises it.
-fn with_editor(
+pub(super) fn with_editor(
     count: usize,
     mapped: bool,
     check: impl FnOnce(&Stage<'_, usize>, &Fixture) + 'static,
@@ -72,7 +73,7 @@ fn with_editor(
                 let slot = Rc::clone(&slot);
                 editor = editor.on_gutter_click(move |line| {
                     if let Some(editor) = slot.get().and_then(Weak::upgrade) {
-                        let marker = Marker::new(line, 0, 0, MarkerKind::Breakpoint);
+                        let marker = Marker::line(line, MarkerKind::Breakpoint);
                         editor.set_markers(vec![marker]);
                     }
                     Some(line)
@@ -123,7 +124,7 @@ fn a_gutter_click_reports_its_line_and_keeps_the_selection() {
         });
         assert_eq!(fixture.reported(), [2]);
         assert!(fixture.editor.state.borrow().focused);
-        let marker = Marker::new(2, 0, 0, MarkerKind::Breakpoint);
+        let marker = Marker::line(2, MarkerKind::Breakpoint);
         assert_eq!(fixture.markers(), [marker], "set from inside the mapper");
     });
 }

@@ -21,26 +21,12 @@ pub(crate) fn ensure_visible<M: 'static>(state: &mut EditorState, ui: &Ui<M>, id
         layout.visible_lines,
         layout.visible_cols,
     );
-    let max_line = state
-        .buffer
-        .line_count()
-        .saturating_sub(layout.visible_lines);
-    state.view.first_line = state.view.first_line.min(max_line);
+    state.view.first_line = layout.first_line(state.view.first_line, state.buffer.line_count());
     let max_col = state
         .buffer
         .max_line_cols(state.options.tab_width)
         .saturating_sub(layout.visible_cols);
     state.view.first_col = state.view.first_col.min(max_col);
-}
-
-/// The first visible line, clamped to the buffer.
-pub(super) fn clamped_first_line(state: &EditorState, layout: &Viewport) -> usize {
-    state.view.first_line.min(
-        state
-            .buffer
-            .line_count()
-            .saturating_sub(layout.visible_lines),
-    )
 }
 
 /// Starts a scrollbar drag or a page jump when `(x, y)` is on a bar, returning
@@ -73,10 +59,7 @@ pub(super) fn scrollbar_down<M: 'static>(
                 } else {
                     first_line as i32 + page
                 };
-                let max = state
-                    .buffer
-                    .line_count()
-                    .saturating_sub(layout.visible_lines);
+                let max = layout.max_first_line(state.buffer.line_count());
                 state.view.first_line = target.clamp(0, max as i32) as usize;
             }
         }
@@ -136,11 +119,8 @@ pub(super) fn scrollbar_move<M: 'static>(
             y,
             dpi,
         );
-        let max = state
-            .buffer
-            .line_count()
-            .saturating_sub(layout.visible_lines);
-        state.view.first_line = ((pixels / metrics.line_height).max(0) as usize).min(max);
+        let line = (pixels / metrics.line_height).max(0) as usize;
+        state.view.first_line = layout.first_line(line, state.buffer.line_count());
         return true;
     }
     if let (Some(drag), Some(track)) = (state.h_drag, layout.hbar) {
