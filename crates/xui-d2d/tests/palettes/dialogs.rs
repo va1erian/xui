@@ -45,18 +45,23 @@ impl Watch {
             }
             4 => {
                 self.check("in a larger window", (false, true));
-                self.dialog.close();
+                // Asking for it again brings it above everything.
+                self.seen.dock.get().set_open("over", true);
             }
             5 => {
+                self.check("raised over the dialog", (true, true));
+                self.dialog.close();
+            }
+            6 => {
                 self.check("after the dialog", (true, true));
                 os::minimize(main, true);
             }
-            7 => {
+            8 => {
                 self.check("minimized", (false, false));
                 self.seen.dock.get().set_open("over", false);
                 os::minimize(main, false);
             }
-            9 => {
+            10 => {
                 self.check("closed while minimized", (false, true));
                 self.seen.finished.set(true);
                 ui.quit();

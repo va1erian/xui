@@ -25,8 +25,8 @@ use xui_d2d::D2dBackend;
 mod dialogs;
 mod os;
 
-/// The windows are on one screen, where one could cover the other, so the tests
-/// take turns.
+/// The windows are on one screen, where one could cover the other or go while
+/// a test looks through them, so the tests take turns.
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 const TITLE: &str = "xui-d2d palettes test";
@@ -219,6 +219,7 @@ fn a_panel_dragged_out_is_a_desktop_window_until_it_is_dragged_back() {
 /// destroyed node goes too. The main window is never shown.
 #[test]
 fn a_native_surface_moves_between_the_window_and_the_palette() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let backend = D2dBackend::new();
     backend.init();
     let title = "xui-d2d palette surface test";
@@ -264,6 +265,7 @@ fn a_native_surface_moves_between_the_window_and_the_palette() {
 /// never shown.
 #[test]
 fn a_raised_palette_goes_over_the_others() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let backend = D2dBackend::new();
     backend.init();
     let title = "xui-d2d palette order test";
