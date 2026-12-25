@@ -11,8 +11,8 @@ use raw_window_handle::{
 use windows::Win32::Foundation::{LPARAM, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetParent, PostMessageW, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOZORDER,
-    SWP_SHOWWINDOW, SetWindowPos, WM_APP, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
+    CS_DBLCLKS, GetCursorPos, GetParent, PostMessageW, SWP_HIDEWINDOW, SWP_NOACTIVATE,
+    SWP_NOZORDER, SWP_SHOWWINDOW, SetWindowPos, WM_APP, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
     WindowFromPoint,
 };
 use windows::core::w;
@@ -119,7 +119,7 @@ impl HasDisplayHandle for SurfaceWindow {
 /// Makes the hidden child window of `parent` that a surface node presents
 /// into; its messages go to `handler`.
 pub(crate) fn create(parent: Hwnd, handler: Handler) -> Option<Hwnd> {
-    window::register_class_named(w!("xui_d2d_surface"));
+    window::register_class_named(w!("xui_d2d_surface"), CS_DBLCLKS);
     window::create_with(
         w!("xui_d2d_surface"),
         "",

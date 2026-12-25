@@ -156,6 +156,7 @@ impl Backend for HeadlessBackend {
                 ops: Vec::new(),
                 clip: None,
                 popup: spec.popup,
+                detached: false,
             },
         );
         Ok(WidgetId::from_raw(id))
@@ -224,6 +225,23 @@ impl Backend for HeadlessBackend {
         if let Some(node) = self.state.borrow_mut().nodes.get_mut(&id.raw()) {
             node.enabled = enabled;
         }
+    }
+
+    fn set_detached(&self, id: WidgetId, detached: bool) -> bool {
+        let mut state = self.state.borrow_mut();
+        let refused = detached && !state.detaches;
+        match state.nodes.get_mut(&id.raw()) {
+            Some(node) if !refused => {
+                node.detached = detached;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn is_detached(&self, id: WidgetId) -> bool {
+        let state = self.state.borrow();
+        state.nodes.get(&id.raw()).is_some_and(|node| node.detached)
     }
 
     fn set_clip(&self, id: WidgetId, rect: Option<Rect>) {

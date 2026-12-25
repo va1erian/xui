@@ -39,10 +39,12 @@ impl Shared {
             return Some(0);
         }
         if let Some(backwards) = traversal(key, modifiers) {
-            let next =
-                self.scene
-                    .borrow()
-                    .tab_destination(window, self.focus_holder(window), backwards);
+            let next = self.scene.borrow().tab_destination(
+                window,
+                self.focus_holder(window),
+                backwards,
+                self.client_of(window),
+            );
             if let Some(next) = next {
                 self.focus_node(next);
                 return Some(0);

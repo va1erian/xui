@@ -95,7 +95,7 @@ fn open_level<M: 'static>(rt: &Rc<Runtime<M>>, path: Vec<usize>, origin: Rect, a
     else {
         return;
     };
-    let client = rt.ui.client_rect();
+    let client = rt.ui.popup_area(id);
     let left = origin
         .left
         .min((client.right - width).max(client.left))

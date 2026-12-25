@@ -3,19 +3,21 @@
 //! Decoding window messages into portable events.
 
 use windows::Win32::UI::WindowsAndMessaging::{
-    WM_ACTIVATE, WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND,
-    WM_INPUT, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL,
-    WM_MOVE, WM_NCLBUTTONDOWN, WM_NCMBUTTONDOWN, WM_NCRBUTTONDOWN, WM_PAINT, WM_RBUTTONDBLCLK,
-    WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCHAR,
-    WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN, WM_XBUTTONUP,
+    WM_ACTIVATE, WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED,
+    WM_ERASEBKGND, WM_INPUT, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE,
+    WM_MOUSEWHEEL, WM_MOVE, WM_NCLBUTTONDOWN, WM_NCMBUTTONDOWN, WM_NCRBUTTONDOWN, WM_PAINT,
+    WM_RBUTTONDBLCLK, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR, WM_SETTINGCHANGE, WM_SHOWWINDOW,
+    WM_SIZE, WM_SYSCHAR, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN,
+    WM_XBUTTONUP,
 };
 use xui_core::backend::{Event, WidgetId, WindowId};
 use xui_core::message::{Modifiers, MouseButton};
 
 use super::Shared;
-use crate::sys::settings;
+use super::pane::Change;
 use crate::sys::window::{self, Hwnd, Msg, WM_WAKE};
+use crate::sys::{pane, settings};
 
 /// `SIZE_MINIMIZED`, the `wparam` of a `WM_SIZE` for a minimised window.
 const SIZE_MINIMIZED: usize = 1;
@@ -87,6 +89,17 @@ pub(super) fn button_event(msg: Msg, x: i32, y: i32, modifiers: Modifiers) -> Op
     })
 }
 
+/// The wheel event `msg` reports at `(x, y)`.
+pub(super) fn wheel_event(msg: Msg, x: i32, y: i32, modifiers: Modifiers) -> Event {
+    Event::MouseWheel {
+        delta: (msg.wparam >> 16) as u16 as i16,
+        horizontal: msg.id == WM_MOUSEHWHEEL,
+        x,
+        y,
+        modifiers,
+    }
+}
+
 impl Shared {
     /// Handles one message of `window`; `None` leaves it to Windows.
     pub(super) fn handle(&self, window: WindowId, hwnd: Hwnd, msg: Msg) -> Option<isize> {
@@ -107,34 +120,37 @@ impl Shared {
             }
             WM_SIZE => self.on_size(window, hwnd, msg),
             WM_MOVE => {
-                self.repin(window, hwnd);
+                self.repin(window);
+                self.on_move(window, hwnd);
+                None
+            }
+            WM_SHOWWINDOW => {
+                if let Some(state) = self.windows.borrow_mut().get_mut(&window.raw()) {
+                    state.shown = msg.wparam != 0;
+                }
+                self.sync_panes(window, Change::Window);
+                None
+            }
+            WM_DISPLAYCHANGE => {
+                self.sync_panes(window, Change::Monitors);
                 None
             }
             WM_DPICHANGED => self.on_dpi(window, hwnd, msg),
             WM_MOUSEMOVE => {
-                self.track_leave(window, hwnd);
+                self.track_leave(window, None, hwnd);
                 self.pointer(window, Event::MouseMove { x, y, modifiers });
                 Some(0)
             }
             WM_MOUSELEAVE => {
-                self.parent_left(window, hwnd);
+                self.parent_left(window, None, hwnd);
                 Some(0)
             }
             WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
-                // The wheel reports screen coordinates.
+                // The wheel reports screen coordinates, and Windows may send it
+                // to the window with the keyboard wherever the pointer is.
+                let host = self.pane_at(window, x, y);
                 let (x, y) = window::screen_to_client(hwnd, x, y);
-                let delta = (msg.wparam >> 16) as u16 as i16;
-                let horizontal = msg.id == WM_MOUSEHWHEEL;
-                self.pointer(
-                    window,
-                    Event::MouseWheel {
-                        delta,
-                        horizontal,
-                        x,
-                        y,
-                        modifiers,
-                    },
-                );
+                self.pointer_in(window, host, wheel_event(msg, x, y, modifiers));
                 Some(0)
             }
             WM_KEYDOWN | WM_SYSKEYDOWN => {
@@ -231,8 +247,27 @@ impl Shared {
         }
     }
 
+    /// The window moved: the panes stay where they are. A minimized one has a
+    /// place nobody sees.
+    fn on_move(&self, window: WindowId, hwnd: Hwnd) {
+        if pane::is_minimized(hwnd) {
+            return;
+        }
+        let origin = pane::client_origin(hwnd);
+        if let Some(state) = self.windows.borrow_mut().get_mut(&window.raw()) {
+            state.origin = origin;
+            // Windows does not announce every way of being shown.
+            state.shown |= pane::is_visible(hwnd);
+        }
+        self.sync_panes(window, Change::Window);
+    }
+
     fn on_size(&self, window: WindowId, hwnd: Hwnd, msg: Msg) -> Option<isize> {
+        if let Some(state) = self.windows.borrow_mut().get_mut(&window.raw()) {
+            state.shown |= pane::is_visible(hwnd);
+        }
         if msg.wparam == SIZE_MINIMIZED {
+            self.sync_panes(window, Change::Window);
             return Some(0);
         }
         let (width, height) = (low(msg.lparam), high(msg.lparam));
@@ -242,13 +277,14 @@ impl Shared {
             state.size = (width, height);
             state.target.clone()
         };
+        self.sync_panes(window, Change::Window);
         if let Some(target) = target
             && !target.resize(width, height)
             && let Some(state) = self.windows.borrow_mut().get_mut(&window.raw())
         {
             state.target = None;
         }
-        self.repin(window, hwnd);
+        self.repin(window);
         self.invalidate_window(window);
         self.deliver(window, WidgetId::NONE, &Event::Resize { width, height });
         Some(0)
@@ -285,12 +321,9 @@ impl Shared {
         Some(1)
     }
 
-    fn track_leave(&self, window: WindowId, hwnd: Hwnd) {
-        let mut windows = self.windows.borrow_mut();
-        if let Some(state) = windows.get_mut(&window.raw())
-            && !state.tracking
-        {
-            state.tracking = true;
+    /// Asks to be told when the pointer leaves `hwnd`, which shows `host`.
+    pub(super) fn track_leave(&self, window: WindowId, host: Option<WidgetId>, hwnd: Hwnd) {
+        if !self.set_tracking(window, host, true) {
             window::track_leave(hwnd);
         }
     }

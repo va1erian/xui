@@ -25,8 +25,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     PostMessageW, RegisterClassExW, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE,
     SWP_NOMOVE, SWP_NOZORDER, SetCursor, SetTimer, SetWindowLongPtrW, SetWindowPos, SetWindowTextW,
     ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_DPICHANGED, WM_NCCREATE, WM_NCDESTROY,
-    WNDCLASSEXW, WS_CLIPCHILDREN, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_OVERLAPPEDWINDOW,
-    WS_THICKFRAME,
+    WNDCLASS_STYLES, WNDCLASSEXW, WS_CLIPCHILDREN, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
+    WS_OVERLAPPEDWINDOW, WS_THICKFRAME,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 use xui_core::backend::Cursor;
@@ -135,12 +135,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
 }
 
 pub(super) fn register_class() {
-    register_class_named(CLASS);
+    register_class_named(CLASS, CS_DBLCLKS);
 }
 
 /// Registers a class served by [`wndproc`], with the arrow cursor and the
 /// executable's default icon (none when it has no icon resource).
-pub(super) fn register_class_named(name: PCWSTR) {
+pub(super) fn register_class_named(name: PCWSTR, style: WNDCLASS_STYLES) {
     let icon = super::icon::class_icon();
     // SAFETY: registers a class whose procedure is `wndproc`; registering the
     // same class twice fails harmlessly, which is what makes this idempotent.
@@ -150,7 +150,7 @@ pub(super) fn register_class_named(name: PCWSTR) {
         };
         let class = WNDCLASSEXW {
             cbSize: size_of::<WNDCLASSEXW>() as u32,
-            style: CS_DBLCLKS,
+            style,
             lpfnWndProc: Some(wndproc),
             hInstance: instance.into(),
             hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),

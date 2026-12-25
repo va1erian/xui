@@ -149,6 +149,39 @@ xui_core::app("Hello")
 - Not covered: IME, UI Automation, borderless windows and Mica/Acrylic, drag
   regions, `capture`, `GlWidget`.
 
+## Detached nodes
+
+`Ui::set_detached(id, true)` shows a node, with everything inside it, in an OS
+window of its own that floats over the node's window. The node stays in the
+scene: its parent, state, events and bounds are as before, except that the
+bounds may lie outside the window. `DockArea` uses it for `.detachable()`.
+
+| | Canvas (winit) | Direct2D | Headless |
+|---|---|---|---|
+| Detached nodes | none (`set_detached` returns `false`) | yes | none |
+
+winit could place such windows on Windows, macOS and X11, but not on Wayland,
+where a client cannot position a top-level window; `WinitBackend` has none.
+
+How `D2dBackend` does it (`backend/pane.rs`):
+
+- A detached node gets a **pane**: a borderless window owned by the top-level
+  one, so it stays above it, has no task bar button, and hides when the main
+  window is minimized. It is never activated. The main window keeps the
+  keyboard, so shortcuts and Tab work across both.
+- A pane shows the scene in the main window's coordinates from another origin.
+  The main window takes the mouse capture even for a press in a pane, so a drag
+  goes on when its node is detached or put back under the pointer.
+- When the main window moves, a pane stays where it is on the screen. Its node's
+  bounds change instead, and the node gets `Event::Moved`. A pane left on no
+  monitor comes back to the nearest.
+
+Limits: a pane is drawn at the DPI of its main window on every monitor.
+Drop-down lists and tooltips inside one stay inside it (`Ui::popup_area`), and a
+`Menu` built for the window shows in the window, where a pane that lies over it
+hides it. An in-window `Dialog` hides the panes that lie over it while it is
+open; the others take no input, but are not dimmed.
+
 ## Native surfaces
 
 `Ui::set_native_surface(id, true)` gives a node a native child window of its

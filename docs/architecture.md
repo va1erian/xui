@@ -50,6 +50,7 @@ the platform (winit + softbuffer/tiny-skia · Win32 + Direct2D/DirectWrite · a 
   `caption_inset`.
 - **Nodes** — `create`/`destroy` (destroy cascades), `apply_moves` (batched so a
   relayout does not flicker), `set_visible`/`set_enabled`, `raise`,
+  `set_detached`/`is_detached`,
   `set_drag_region`, `set_cursor`, `set_clip`, `set_capture`/`release_capture`, `set_pointer_lock`,
   `set_native_surface`/`native_surface`,
   `focus`/`focus_holder`, `set_text`/`text`, `bounds`, `invalidate`/`invalidate_rect`,
@@ -157,7 +158,9 @@ Container widgets own their children and arrange them:
 - `Panel` holds a layout in its own coordinates (`panel(layout)`).
 - `Split` lays two pane layouts out with a draggable divider (`split(a, b)`).
 - `DockArea` docks panels at the sides of a center layout or floats them over
-  it, inside the same window (`dock_area(center)`).
+  it (`dock_area(center)`): inside the same window, or, with `.detachable()`
+  and a backend that can, in OS windows of their own. The panel's node stays
+  where it is in the scene either way.
 - `Tabs` docks a strip and shows only the selected page's layout.
 - `ScrollView` measures its layout at its width, clips descendants and
   scrolls (`scroll(layout)`).

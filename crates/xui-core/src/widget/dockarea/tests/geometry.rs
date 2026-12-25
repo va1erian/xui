@@ -77,6 +77,7 @@ fn space(size: Size, dpi: u32) -> Space<'static> {
     Space {
         size,
         dpi,
+        detached: false,
         natural: &natural,
     }
 }

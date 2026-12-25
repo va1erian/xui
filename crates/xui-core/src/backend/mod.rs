@@ -20,6 +20,7 @@ mod canvas;
 mod clipboard;
 mod cursor;
 mod dialog;
+mod error;
 mod event;
 mod icon;
 mod ids;
@@ -39,6 +40,7 @@ pub use canvas::{
 };
 pub use cursor::Cursor;
 pub use dialog::{FileDialogMode, FileDialogOutcome, FileDialogRequest, FileFilter};
+pub use error::BackendError;
 pub use event::{Event, TimerId};
 pub use icon::WindowIcon;
 pub use ids::{WidgetId, WindowId};
@@ -53,7 +55,6 @@ pub use spec::{Backdrop, Decorations, PlatformSpec};
 pub use surface::{NativeSurface, NativeWindow};
 pub use text::{FontSpec, TextHit, TextLayout, TextShaper};
 
-use std::fmt;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -75,29 +76,6 @@ pub type Painter = Rc<dyn Fn(&mut dyn Canvas)>;
 /// [`Event::Wake`], as a worker thread needs. `Send + Sync`, unlike the
 /// backend itself.
 pub type Waker = Box<dyn Fn() + Send + Sync>;
-
-/// Why a backend operation failed.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum BackendError {
-    /// The backend cannot provide the requested kind or operation.
-    Unsupported(&'static str),
-    /// The backend could not create the window or node.
-    CreateFailed(&'static str),
-    /// Anything else, described by the backend.
-    Other(String),
-}
-
-impl fmt::Display for BackendError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            BackendError::Unsupported(what) => write!(f, "unsupported: {what}"),
-            BackendError::CreateFailed(what) => write!(f, "could not create {what}"),
-            BackendError::Other(message) => f.write_str(message),
-        }
-    }
-}
-
-impl std::error::Error for BackendError {}
 
 /// A platform backend: the event loop, window and node operations, painting
 /// and text.
@@ -262,6 +240,26 @@ pub trait Backend {
     /// window. A backend with no overlapping children may ignore it.
     fn raise(&self, id: WidgetId) {
         let _ = id;
+    }
+
+    /// Shows a node, with everything inside it, in an OS window of its own
+    /// that floats over its window (`true`), or in its window again (`false`).
+    /// Returns whether it is now where it was asked to be: `false` for `true`
+    /// on a backend without such windows (the default).
+    ///
+    /// The node keeps its parent and its place in the scene, and its bounds
+    /// stay relative to its parent, so they may lie outside the window. When
+    /// the window moves, a detached node stays where it is on the screen: its
+    /// bounds change instead, and it is told with [`Event::Moved`].
+    fn set_detached(&self, id: WidgetId, detached: bool) -> bool {
+        let _ = id;
+        !detached
+    }
+
+    /// Whether [`Backend::set_detached`] gave this very node a window.
+    fn is_detached(&self, id: WidgetId) -> bool {
+        let _ = id;
+        false
     }
 
     /// Marks a node's area as a window-drag region: a left-button press that

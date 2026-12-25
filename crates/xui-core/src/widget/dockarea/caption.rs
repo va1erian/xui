@@ -175,14 +175,22 @@ fn move_to<M: 'static>(s: &Shared<M>, panel: usize, point: Point, docks: bool) {
     if first {
         hold = lift(s, panel, at, hold);
     }
-    let place = s.with_space(|space| {
-        let [_, _, width, height] = s.state.borrow().panels[at].float;
-        let left = s.dip((point.x - hold.x).max(0));
-        let top = s.dip((point.y - hold.y).max(0));
-        space.float_rect([left, top, width, height])
-    });
-    s.set_float_origin(at, place);
-    s.relayout(false);
+    let follow = || {
+        let place = s.with_space(|space| {
+            let [_, _, width, height] = s.state.borrow().panels[at].float;
+            let left = s.dip(point.x - hold.x);
+            let top = s.dip(point.y - hold.y);
+            space.float_rect([left, top, width, height])
+        });
+        s.set_float_origin(at, place);
+        s.relayout(false);
+    };
+    let detachable = s.detachable.get();
+    follow();
+    if detachable != s.detachable.get() {
+        // The backend had no window for it, so it stays inside the area.
+        follow();
+    }
 
     let onto = docks
         .then(|| s.with_space(|space| space.drop_at(&s.state.borrow(), &s.placed.borrow(), point)))
@@ -317,8 +325,8 @@ fn key_down<M: 'static>(s: &Shared<M>, panel: usize, key: Key) -> Option<M> {
         state.panels[at].float
     };
     let before = s.state.borrow().clone();
-    let left = Dip((s.dip(frame.left).value() + dx).max(0.0));
-    let top = Dip((s.dip(frame.top).value() + dy).max(0.0));
+    let left = Dip(s.dip(frame.left).value() + dx);
+    let top = Dip(s.dip(frame.top).value() + dy);
     let place = s.with_space(|space| space.float_rect([left, top, width, height]));
     s.set_float_origin(at, place);
     s.relayout(false);

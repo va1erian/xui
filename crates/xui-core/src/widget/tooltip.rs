@@ -205,7 +205,7 @@ fn placed<M: 'static>(ui: &Ui<M>, target: WidgetId, shared: &Shared) -> Option<R
     let anchor = ui.bounds(target);
     let in_window = ui.window_bounds(target);
     let client = ui
-        .client_rect()
+        .popup_area(target)
         .offset(anchor.left - in_window.left, anchor.top - in_window.top);
     let mut top = anchor.bottom + gap;
     if top + height > client.bottom {

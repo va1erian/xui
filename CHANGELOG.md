@@ -9,8 +9,15 @@
   floating over it, which the user drags, docks, floats, resizes and closes.
   `DockSide`, `DockLength`, `DockPanelState` and `DockState` describe the
   arrangement; `state()` and `restore` keep it, `reset` goes back to the first
-  one. A floating panel stays inside the area: it is not a window of its own,
+  one. A floating panel stays inside the area unless the area is detachable,
   and panels are not tabbed. See `examples/controls/dockarea.rs`.
+- **Panels that leave the window.** With `dock_area(..).detachable()` (or
+  `DockArea::set_detachable`) a floating panel is a desktop window of its own,
+  which the user drags out of the main window and back in to dock it. Direct2D
+  only so far; elsewhere panels float inside the area. See the `d2d_palettes`
+  example. Underneath are `Backend::set_detached` and `is_detached` (both
+  defaulted), `Ui::set_detached`, `Ui::is_detached`, `Ui::popup_area`,
+  `Event::Moved` and `NodeSpec::modal`, which marks a dialog's scrim.
 - **`Backend::open_modal_window`** (defaulted to `open_window`) and
   **`WidgetHost::system_theme_changed`** (defaulted to nothing), for a backend
   that can own one window by another or watch the system's theme.

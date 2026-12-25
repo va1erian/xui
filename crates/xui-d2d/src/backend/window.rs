@@ -8,7 +8,7 @@ use xui_core::Theme;
 use xui_core::backend::{BackendError, PlatformSpec, Result, WindowIcon, WindowId};
 
 use super::{Shared, WindowState};
-use crate::sys::{icon, settings, window};
+use crate::sys::{icon, pane, settings, window};
 
 /// Daylight or Nightfall, after the user's dark-mode setting.
 pub(super) fn system_theme() -> Theme {
@@ -64,6 +64,8 @@ impl Shared {
                 theme,
                 dpi: window::dpi(hwnd),
                 size: window::client_size(hwnd),
+                origin: pane::client_origin(hwnd),
+                shown: false,
                 hover: None,
                 focused: None,
                 tracking: false,
@@ -137,6 +139,7 @@ impl Shared {
             self.captured.set(None);
         }
         let removed = self.scene.borrow_mut().remove_window(window);
+        self.forget_panes(window);
         // The child windows go with their parent.
         for id in removed {
             self.drop_surface(id, window, true);

@@ -37,15 +37,16 @@ fn mouse_device(
     }
 }
 
-/// Starts raw mouse input to `hwnd`, pins the cursor to the middle of its
-/// client area and hides it; whether the raw device could be registered.
-pub(crate) fn lock(hwnd: Hwnd) -> bool {
+/// Starts raw mouse input to `hwnd`, pins the cursor to the middle of the
+/// client area of `shown` and hides it; whether the raw device could be
+/// registered.
+pub(crate) fn lock(hwnd: Hwnd, shown: Hwnd) -> bool {
     let device = [mouse_device(hwnd.raw(), Default::default())];
     // SAFETY: a one-element array of a fully initialised struct, and its size.
     let registered =
         unsafe { RegisterRawInputDevices(&device, size_of::<RAWINPUTDEVICE>() as u32).is_ok() };
     if registered {
-        pin(hwnd);
+        pin(shown);
         hide_cursor();
     }
     registered

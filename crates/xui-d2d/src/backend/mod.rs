@@ -8,9 +8,9 @@ use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 use std::time::Instant;
 
-use xui_core::Theme;
 use xui_core::backend::{Event, WidgetId, WindowIcon, WindowId};
 use xui_core::router::WidgetHost;
+use xui_core::{Rect, Theme};
 
 use crate::sys::frame_timer::FrameTimer;
 use crate::sys::gfx::{DwShaper, Target};
@@ -25,6 +25,7 @@ mod handler;
 mod input;
 mod keys;
 mod paint;
+mod pane;
 mod pointer_lock;
 mod scene;
 mod surface;
@@ -33,6 +34,7 @@ mod window;
 #[cfg(test)]
 mod input_tests;
 
+use pane::Pane;
 use scene::Scene;
 use surface::Surface;
 
@@ -46,6 +48,10 @@ struct WindowState {
     dpi: u32,
     /// The client area in device pixels.
     size: (i32, i32),
+    /// The client area's place on the screen, kept while it is minimized.
+    origin: (i32, i32),
+    /// Whether it is shown, minimized or not.
+    shown: bool,
     hover: Option<WidgetId>,
     focused: Option<WidgetId>,
     /// Whether a `WM_MOUSELEAVE` is already requested.
@@ -64,6 +70,8 @@ pub(crate) struct Shared {
     scene: RefCell<Scene>,
     /// The nodes that own a native child window.
     surfaces: RefCell<HashMap<WidgetId, Surface>>,
+    /// The windows of the detached nodes.
+    panes: RefCell<HashMap<WidgetId, Pane>>,
     captured: Cell<Option<WidgetId>>,
     /// A window is losing the activation: focusing a node must not call
     /// `SetFocus`, which would take the activation back.
@@ -137,6 +145,7 @@ impl D2dBackend {
                 windows: RefCell::new(HashMap::new()),
                 scene: RefCell::new(Scene::default()),
                 surfaces: RefCell::new(HashMap::new()),
+                panes: RefCell::new(HashMap::new()),
                 captured: Cell::new(None),
                 deactivating: Cell::new(false),
                 locked: Cell::new(None),
@@ -205,6 +214,16 @@ impl Shared {
             .borrow()
             .get(&window.raw())
             .map_or(96, |state| state.dpi)
+    }
+
+    /// The client area of `window`, in its own coordinates.
+    fn client_of(&self, window: WindowId) -> Rect {
+        self.windows
+            .borrow()
+            .get(&window.raw())
+            .map_or(Rect::default(), |state| {
+                Rect::new(0, 0, state.size.0, state.size.1)
+            })
     }
 }
 

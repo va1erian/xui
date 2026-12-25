@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod detached;
 mod dragging;
 mod geometry;
 mod keyboard;

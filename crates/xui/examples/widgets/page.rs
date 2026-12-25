@@ -169,6 +169,8 @@ fn docking(parts: &Parts) -> Layout<Msg> {
                 .size(110, 68)
                 .floating(62, 120),
         )
+        // On the Direct2D backend, "Notes" is a window of its own.
+        .detachable()
         .on_change(Msg::Docked)
         .bind(&parts.dock)
         .fill(1),

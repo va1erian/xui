@@ -102,7 +102,9 @@ impl<M: 'static> FileDialog<M> {
         // must not be repainted each time the pointer moves off it onto a button.
         let scrim = Control::new(
             ui,
-            &NodeSpec::new(NodeKind::Custom, Rect::default()).steady(),
+            &NodeSpec::new(NodeKind::Custom, Rect::default())
+                .steady()
+                .modal(),
         )?;
         let layout = Rc::new(Cell::new(Layout::default()));
         {

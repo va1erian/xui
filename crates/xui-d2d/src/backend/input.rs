@@ -6,6 +6,7 @@
 use xui_core::backend::{Event, WidgetId, WindowId};
 
 use super::Shared;
+use crate::sys::surface;
 
 /// `event` with its position replaced, for delivery in a node's coordinates.
 fn translate(event: Event, x: i32, y: i32) -> Event {
@@ -56,6 +57,17 @@ impl Shared {
     /// node, or the topmost node under the pointer. A move over a new node
     /// first tells the old one it left, and a press first focuses its node.
     pub(super) fn pointer(&self, window: WindowId, event: Event) -> bool {
+        self.pointer_in(window, None, event)
+    }
+
+    /// [`pointer`](Self::pointer) for the window that shows the detached node
+    /// `host`, or for `window` itself. Positions are `window`'s either way.
+    pub(super) fn pointer_in(
+        &self,
+        window: WindowId,
+        host: Option<WidgetId>,
+        event: Event,
+    ) -> bool {
         let Some((x, y)) = event.position() else {
             return false;
         };
@@ -71,7 +83,8 @@ impl Shared {
                 let origin = self.scene.borrow().absolute_bounds(id);
                 origin.map(|abs| (id, x - abs.left, y - abs.top))
             }
-            None => self.scene.borrow().hit_test(window, x, y),
+            None if self.is_blocked(window, host) => None,
+            None => self.scene.borrow().hit_test(window, host, x, y),
         };
         if matches!(event, Event::MouseMove { .. }) && captured.is_none() {
             self.set_hover(window, target.map(|(id, _, _)| id));
@@ -92,14 +105,41 @@ impl Shared {
         self.deliver(window, id, &translate(event, local_x, local_y))
     }
 
-    /// The pointer left the window.
-    pub(super) fn leave(&self, window: WindowId) {
-        if let Some(state) = self.windows.borrow_mut().get_mut(&window.raw()) {
-            state.tracking = false;
-        }
-        if self.captured.get().is_none() {
+    /// The pointer left the window that shows `host`, or `window` itself. The
+    /// one it went to may have heard of it first.
+    pub(super) fn leave(&self, window: WindowId, host: Option<WidgetId>) {
+        self.set_tracking(window, host, false);
+        let hover = self
+            .windows
+            .borrow()
+            .get(&window.raw())
+            .and_then(|state| state.hover);
+        let Some(hover) = hover.filter(|_| self.captured.get().is_none()) else {
+            return;
+        };
+        // The pointer may have left the other window unheard, during a drag.
+        let ours = self.scene.borrow().host_of(hover) == host;
+        if ours || !self.hwnd_showing(hover).is_some_and(surface::pointer_over) {
             self.set_hover(window, None);
         }
+    }
+
+    /// Records whether a `WM_MOUSELEAVE` of the window that shows `host`, or
+    /// of `window` itself, is requested; whether it was before.
+    pub(super) fn set_tracking(
+        &self,
+        window: WindowId,
+        host: Option<WidgetId>,
+        tracking: bool,
+    ) -> bool {
+        let (mut windows, mut panes) = (self.windows.borrow_mut(), self.panes.borrow_mut());
+        let flag = match host {
+            Some(host) => panes.get_mut(&host).map(|pane| &mut pane.tracking),
+            None => windows
+                .get_mut(&window.raw())
+                .map(|state| &mut state.tracking),
+        };
+        flag.is_some_and(|flag| std::mem::replace(flag, tracking))
     }
 
     /// The pointer is now over `target` (or nothing); the node it was over

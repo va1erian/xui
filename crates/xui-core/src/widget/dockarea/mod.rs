@@ -3,8 +3,10 @@
 //! [`DockArea`]: panels docked at the sides of some content, which the user
 //! drags to another side, floats over the content, resizes and closes.
 //!
-//! A floating panel stays inside the area: it is a node of the same window, so
-//! its widgets keep their state and their messages wherever the panel goes.
+//! A floating panel stays inside the area, or, when the area is detachable, is
+//! shown in an OS window of its own. Either way it is a node of the area's
+//! window, so its widgets keep their state and their messages wherever the
+//! panel goes.
 //!
 //! [`state`] is what the user arranges, [`geometry`] turns it into rectangles
 //! and [`shared`] puts the nodes there. [`caption`] and [`resize`] map the
@@ -40,7 +42,10 @@ use crate::widget::Panel;
 /// holding Ctrl keeps it afloat. A double click on the caption (or Enter)
 /// switches between the two, Esc gives up a drag, and the caption's button
 /// closes the panel, which the app opens again with
-/// [`set_open`](DockArea::set_open).
+/// [`set_open`](DockArea::set_open). In a
+/// [detachable](DockArea::set_detachable) area a floating panel is a window of
+/// its own: it can be dragged out of the area's window, and it docks when it is
+/// dragged back near a side.
 ///
 /// The methods here change the arrangement without raising the area's message.
 pub struct DockArea<M: 'static> {
@@ -100,6 +105,7 @@ impl<M: 'static> DockArea<M> {
             focused: Cell::new(None),
             focus_home: Cell::new(None),
             on_change: RefCell::default(),
+            detachable: Cell::new(false),
         });
         for (side, edge) in DockSide::ALL.into_iter().zip(&edges) {
             divider(&shared, edge, side.stacks_down());
@@ -198,6 +204,27 @@ impl<M: 'static> DockArea<M> {
     /// what was pressed. Tab reaches the captions either way.
     pub fn set_focus_home(&self, widget: WidgetId) {
         self.shared.focus_home.set(Some(widget));
+    }
+
+    /// Makes the floating panels windows of their own (`true`), which the user
+    /// can drag out of the area's window and back in, or keeps them inside the
+    /// area (`false`, the default).
+    ///
+    /// It needs a backend with such windows, which the Direct2D one is. On any
+    /// other the panels keep floating inside the area.
+    pub fn set_detachable(&self, detachable: bool) {
+        self.shared.detachable.set(detachable);
+        self.shared.relayout(false);
+    }
+
+    /// Whether the panel `key` is shown in a window of its own now; `false`
+    /// for an unknown key.
+    pub fn is_detached(&self, key: &str) -> bool {
+        let panels = self.shared.panels.borrow();
+        let detached = |frame| self.is_open(key) && self.shared.ui.is_detached(frame);
+        panels
+            .iter()
+            .any(|panel| panel.key == key && detached(panel.frame))
     }
 
     /// The area's node identity.

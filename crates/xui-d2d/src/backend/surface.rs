@@ -22,6 +22,7 @@ use xui_core::geometry::Rect;
 use super::Shared;
 use super::handler::{HTCLIENT, WM_MOUSELEAVE, button_event, high, low};
 use super::scene::intersect;
+use crate::sys::pane;
 use crate::sys::surface::{self, SurfaceWindow, WM_SURFACE_DESTROY};
 use crate::sys::window::{self, Hwnd, Msg};
 
@@ -98,7 +99,7 @@ impl Shared {
     }
 
     fn make_surface(&self, id: WidgetId) -> Option<Arc<SurfaceWindow>> {
-        let parent = self.hwnd_of(self.window_of(id)?)?;
+        let parent = self.hwnd_showing(id)?;
         let this = self.this.clone();
         let handler: window::Handler = Rc::new(move |hwnd, msg| {
             if msg.id == WM_SURFACE_DESTROY {
@@ -130,6 +131,10 @@ impl Shared {
             return;
         }
         window.orphan();
+        // The pane it was in may go before its holder.
+        if let Some(parent) = self.hwnd_of(owner) {
+            pane::adopt(window.hwnd(), parent);
+        }
         surface::place(window.hwnd(), None, Some(false));
         // A holder may keep it past its parent: remember it, so closing the
         // parent can say the window went with it.
@@ -192,18 +197,40 @@ impl Shared {
         let scene = self.scene.borrow();
         let bounds = scene.absolute_bounds(id)?;
         let clip = scene.ancestor_clip(id);
+        let host = scene.host_of(id);
         let popups: Vec<Rect> = scene
             .iter()
             .filter(|(other, node)| {
                 node.popup
                     && node.window == window
+                    && scene.host_of(*other) == host
                     && *other != id
                     && !scene.is_ancestor(*other, id)
             })
             .filter(|(other, _)| scene.effectively_visible(*other))
             .filter_map(|(other, _)| scene.absolute_bounds(other))
             .collect();
-        Some(place(bounds, clip, scene.effectively_visible(id), &popups))
+        let (rect, shown) = place(bounds, clip, scene.effectively_visible(id), &popups);
+        drop(scene);
+        let (left, top) = self.origin_of(host);
+        Some((rect.offset(-left, -top), shown))
+    }
+
+    /// Moves every native child window of `window` into the window that shows
+    /// its node now.
+    pub(super) fn adopt_surfaces(&self, window: WindowId) {
+        let children: Vec<(WidgetId, Hwnd)> = self
+            .surfaces
+            .borrow()
+            .iter()
+            .filter(|(id, _)| self.window_of(**id) == Some(window))
+            .filter_map(|(id, surface)| Some((*id, surface.window.as_ref()?.hwnd())))
+            .collect();
+        for (id, child) in children {
+            if let Some(parent) = self.hwnd_showing(id) {
+                pane::adopt(child, parent);
+            }
+        }
     }
 
     /// Passes a message of `id`'s child window on to its parent window as
@@ -211,22 +238,28 @@ impl Shared {
     fn handle_surface(&self, id: WidgetId, hwnd: Hwnd, msg: Msg) -> Option<isize> {
         let window = self.window_of(id)?;
         let parent = self.hwnd_of(window)?;
+        let host = self.scene.borrow().host_of(id);
+        if host.is_some() && msg.id != WM_MOUSELEAVE && !pane::is_enabled(parent) {
+            // A modal window is open: only the main window itself is disabled.
+            return None;
+        }
+        let (left, top) = self.origin_of(host);
         let origin = {
             let surfaces = self.surfaces.try_borrow().ok()?;
-            surfaces.get(&id)?.placed?.0
+            surfaces.get(&id)?.placed?.0.offset(left, top)
         };
         let (x, y) = (low(msg.lparam) + origin.left, high(msg.lparam) + origin.top);
         let modifiers = window::modifiers();
         match msg.id {
             WM_MOUSEMOVE => {
                 self.track_surface(id, hwnd);
-                self.pointer(window, Event::MouseMove { x, y, modifiers });
+                self.pointer_in(window, host, Event::MouseMove { x, y, modifiers });
                 Some(0)
             }
             WM_MOUSELEAVE => {
                 self.untrack_surface(id);
-                if !surface::pointer_over(parent) {
-                    self.leave(window);
+                if !surface::pointer_over(self.hwnd_showing(id)?) {
+                    self.leave(window, host);
                 }
                 Some(0)
             }
@@ -242,7 +275,7 @@ impl Shared {
             }
             WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN
             | WM_LBUTTONDBLCLK | WM_RBUTTONDBLCLK | WM_MBUTTONDBLCLK | WM_XBUTTONDBLCLK => {
-                self.pointer(window, button_event(msg, x, y, modifiers)?);
+                self.pointer_in(window, host, button_event(msg, x, y, modifiers)?);
                 // Keep the drag, as a native control would, unless the widget
                 // took the capture itself.
                 if self.captured.get().is_none() {
@@ -252,7 +285,7 @@ impl Shared {
                 Some(0)
             }
             WM_LBUTTONUP | WM_RBUTTONUP | WM_MBUTTONUP | WM_XBUTTONUP => {
-                self.pointer(window, button_event(msg, x, y, modifiers)?);
+                self.pointer_in(window, host, button_event(msg, x, y, modifiers)?);
                 if msg.wparam & BUTTON_BITS == 0
                     && self.set_grabbed(id, false)
                     && self.captured.get().is_none()
@@ -289,15 +322,13 @@ impl Shared {
         }
     }
 
-    /// The pointer left the parent's own area: when it went onto a native
-    /// child it is still in the window, so the hover stays.
-    pub(super) fn parent_left(&self, window: WindowId, hwnd: Hwnd) {
+    /// The pointer left the own area of `hwnd`, which shows `host`: when it
+    /// went onto a native child it is still in the window, so the hover stays.
+    pub(super) fn parent_left(&self, window: WindowId, host: Option<WidgetId>, hwnd: Hwnd) {
         if surface::pointer_over_child(hwnd) {
-            if let Some(state) = self.windows.borrow_mut().get_mut(&window.raw()) {
-                state.tracking = false;
-            }
+            self.set_tracking(window, host, false);
         } else {
-            self.leave(window);
+            self.leave(window, host);
         }
     }
 }

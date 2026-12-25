@@ -57,6 +57,10 @@ path = "examples/cookbook.rs"
 name = "d2d_native_surface"
 path = "examples/native_surface.rs"
 
+[[example]]
+name = "d2d_palettes"
+path = "examples/palettes.rs"
+
 [[test]]
 name = "exit_code"
 harness = false

@@ -300,7 +300,7 @@ to it, destroyed with it) and laid out in its own coordinates.
 | `Panel<M>` | `panel(layout)`, `.plain()` | `set_layout(layout)`; `set_design_mode(bool)` makes the subtree ignore input (form designers; also on `ScrollView`, `Split`, `Tabs`) |
 | `ScrollView<M>` | `scroll(layout)` | the layout is measured at the view's width with no height bound and scrolled as one; `scroll_to(Px)`, `on_scroll(Fn(Px))`, `content_height()` |
 | `Split<M>` | `split(a, b)`, `.stacked()`, `.position(d)`, `.min(a, b)` | `set_layouts(a, b)`, `set_position(Dip)`, `on_moved(Fn(Dip))` |
-| `DockArea<M>` | `dock_area(center).panel(dock_panel(key, title, content))`, `.on_change(msg)` | `set_open(key, bool)`/`is_open(key)`, `dock(key, side, index)`, `float(key, [x, y, w, h])`, `state()`/`restore(&state)`, `reset()` |
+| `DockArea<M>` | `dock_area(center).panel(dock_panel(key, title, content))`, `.detachable()`, `.on_change(msg)` | `set_detachable(bool)`/`is_detached(key)`, `set_open(key, bool)`/`is_open(key)`, `dock(key, side, index)`, `float(key, [x, y, w, h])`, `state()`/`restore(&state)`, `reset()` |
 | `Tabs<M>` | `tabs().page(title, layout)` | `add_layout_page`, `remove_page(index)`/`rename_page(index, title)`, `select(index)`/`selected`, `on_change(Fn(usize))`, `on_pull(Fn(usize))` for a tab dragged out of the strip, `on_middle_click(Fn(usize))` for a middle click on a tab (to close its page, say) |
 | `Embedded<M, N>` | `build(\|ui\| ui.embed(..))`: an `App` with messages `N` inside the widget | `send(msg)`/`send_now(msg)`, `request_close`, `is_open`, `title`, `on_title`, `on_close` |
 
@@ -364,8 +364,17 @@ Show a dialog after changing the area, not before: new content inside it, or a
 call that floats a panel, opens a floating one or docks one, can bring the
 floating panels back above everything, the dialog included.
 
-A floating panel is a node of the same window: it stays inside the area and
-cannot be dragged out as a window of its own, and panels are not grouped into
+With `.detachable()` a floating panel is a desktop window of its own. The user
+drags it out of the window, onto another monitor too, and back near a side to
+dock it. It stays put when the main window moves, and closes and minimizes with
+it. The panel's widgets keep their state and go on sending the same messages.
+`DockPanelState::float` can then be negative or beyond the area's size, and
+`is_detached(key)` tells which panels are out. This needs the Direct2D backend
+(see [Detached nodes](backends.md#detached-nodes)); on the others the panels
+float inside the area.
+`crates/xui-d2d/examples/palettes.rs` is a runnable demo.
+
+Without it a floating panel stays inside the area. Panels are not grouped into
 tabs. `examples/controls/dockarea.rs` is a runnable demo.
 
 ### Status and chrome

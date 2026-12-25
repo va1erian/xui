@@ -133,7 +133,9 @@ impl<M: 'static> Dialog<M> {
         // must not be repainted each time the pointer moves off it onto a button.
         let scrim = Control::new(
             ui,
-            &NodeSpec::new(NodeKind::Custom, Rect::default()).steady(),
+            &NodeSpec::new(NodeKind::Custom, Rect::default())
+                .steady()
+                .modal(),
         )?;
         let scrim_id = scrim.id();
         shared.nodes.borrow_mut().push(scrim_id);
