@@ -4,6 +4,11 @@
 
 ### Added
 
+- **Code editor gutter clicks.** `Editor::on_gutter_click` reports a left press
+  on the line-number gutter as a zero-based line, for example to toggle a
+  breakpoint. With it set, such a press focuses the editor without moving the
+  caret or selection, and a double click reports twice; without it, nothing
+  changes. The notepad example toggles breakpoint markers with it.
 - **Dockable panels.** `dock_area(center)` with `dock_panel(key, title,
   content)` is a `DockArea`: panels docked at any side of some content or
   floating over it, which the user drags, docks, floats, resizes and closes.

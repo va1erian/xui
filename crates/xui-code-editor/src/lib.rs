@@ -32,6 +32,12 @@
 //! # }
 //! ```
 //!
+//! # Gutter clicks
+//!
+//! [`Editor::on_gutter_click`] maps a press on the line-number gutter to the
+//! line it is on, so an app can toggle a breakpoint and show it with a
+//! [`MarkerKind::Breakpoint`] marker through [`Editor::set_markers`].
+//!
 //! # Completion
 //!
 //! The editor has a language-agnostic completion popup; the host supplies the

@@ -3,6 +3,7 @@
 //! Tests of the event mapper against a live offscreen `Ui`.
 
 mod completion;
+mod gutter;
 mod wheel;
 
 use std::cell::RefCell;

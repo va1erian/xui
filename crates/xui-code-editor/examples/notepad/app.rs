@@ -71,6 +71,8 @@ pub enum Msg {
     SaveChosen(PathBuf),
     /// The editor's text changed.
     Edited,
+    /// The gutter of this zero-based line was clicked.
+    ToggleBreakpoint(usize),
     /// Refresh the status bar (a caret move with no text change).
     RefreshStatus,
     /// The smoke-test timer fired.
@@ -142,6 +144,9 @@ pub struct Notepad {
     pub editor: Rc<Editor<Msg>>,
     /// The file the buffer belongs to.
     pub document: Document,
+    /// The zero-based lines marked with a breakpoint. They are a demonstration
+    /// of gutter clicks, so they stay on their line numbers as the text moves.
+    pub breakpoints: Vec<usize>,
     /// The find/replace session.
     pub search: SearchState,
     /// The find/replace bar.
@@ -282,6 +287,7 @@ impl xui_core::app::App for Notepad {
             Msg::OpenChosen(path) => commands::open_chosen(self, ui, path),
             Msg::SaveChosen(path) => commands::save_chosen(self, ui, path),
             Msg::Edited => commands::edited(self, ui),
+            Msg::ToggleBreakpoint(line) => commands::toggle_breakpoint(self, line),
             Msg::RefreshStatus => commands::refresh(self, ui),
             Msg::Autoclose => ui.quit(),
         }

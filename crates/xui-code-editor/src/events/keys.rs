@@ -92,5 +92,8 @@ pub(super) fn key_down<M: 'static>(
     completing::after_key(state, key, revision);
     let changed = state.buffer.revision() != revision;
     finish_edit(state, ui, id);
-    Some(Outcome { changed })
+    Some(Outcome {
+        changed,
+        ..Outcome::default()
+    })
 }

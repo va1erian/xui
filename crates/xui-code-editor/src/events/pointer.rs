@@ -1,9 +1,11 @@
 #![forbid(unsafe_code)]
 
-//! Left presses and drags: caret placement, word and line selection.
+//! Left presses and drags: caret placement, word and line selection, and
+//! gutter presses.
 
 use xui_core::app::Ui;
 use xui_core::backend::WidgetId;
+use xui_core::geometry::Point;
 
 use crate::completing;
 use crate::metrics::Viewport;
@@ -28,9 +30,9 @@ pub(super) fn press_popup<M: 'static>(
     Some(outcome)
 }
 
-/// Handles a left-button press: caret placement, word/line selection or a
-/// scrollbar drag. `forced_count` overrides the tracked click run when a
-/// backend reports a double click as its own event.
+/// Handles a left-button press: a gutter press, caret placement, word/line
+/// selection or a scrollbar drag. `forced_count` overrides the tracked click run
+/// when a backend reports a double click as its own event.
 pub(super) fn mouse_press<M: 'static>(
     state: &mut EditorState,
     ui: &Ui<M>,
@@ -44,6 +46,12 @@ pub(super) fn mouse_press<M: 'static>(
     state.focused = true;
     let layout = viewport(ui, id, state);
     let first_line = clamped_first_line(state, &layout);
+    if state.gutter_clicks && layout.gutter.contains(Point::new(x, y)) {
+        return Outcome {
+            gutter_line: line_under(state, &layout, first_line, y),
+            ..Outcome::default()
+        };
+    }
     if scrollbar_down(state, ui, &layout, first_line, x, y) {
         return Outcome::default();
     }
@@ -118,6 +126,14 @@ pub(super) fn mouse_move<M: 'static>(
         ensure_visible(state, ui, id);
     }
     Outcome::default()
+}
+
+/// The line drawn at `y`, or `None` below the last one, where
+/// [`Metrics::line_at`](crate::metrics::Metrics::line_at) would clamp.
+fn line_under(state: &EditorState, layout: &Viewport, first_line: usize, y: i32) -> Option<usize> {
+    let row = (y - layout.text.top) / layout.metrics.line_height;
+    let line = first_line + usize::try_from(row).ok()?;
+    (line < state.buffer.line_count()).then_some(line)
 }
 
 /// The buffer position at a point.

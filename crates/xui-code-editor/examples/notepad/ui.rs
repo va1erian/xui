@@ -109,6 +109,7 @@ pub fn build(ui: &Ui<Msg>) -> Result<Notepad> {
     Ok(Notepad {
         editor,
         document: xui_code_editor::Document::untitled(),
+        breakpoints: Vec::new(),
         search: Default::default(),
         find_bar,
         status,
@@ -132,7 +133,9 @@ fn editor(ui: &Ui<Msg>) -> Result<Editor<Msg>> {
         },
         ..Options::default()
     };
-    Ok(Editor::with_options(ui, Rect::default(), options)?.on_change(|_text| Some(Msg::Edited)))
+    Ok(Editor::with_options(ui, Rect::default(), options)?
+        .on_change(|_text| Some(Msg::Edited))
+        .on_gutter_click(|line| Some(Msg::ToggleBreakpoint(line))))
 }
 
 /// The File and Edit menu bar.

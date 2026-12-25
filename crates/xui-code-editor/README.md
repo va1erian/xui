@@ -47,6 +47,30 @@ fn build<M: 'static>(ui: &Ui<M>) -> xui_core::backend::Result<Editor<M>> {
 }
 ```
 
+## Gutter clicks
+
+`Editor::on_gutter_click` reports a left press on the line-number gutter as a
+zero-based line, the number `Marker::line` counts, so an IDE can toggle a
+breakpoint and show it with `set_markers`. Presses below the last line are not
+reported.
+
+```rust,ignore
+let editor = Editor::new(ui, bounds)?
+    .on_gutter_click(|line| Some(Msg::ToggleBreakpoint(line)));
+
+// In `update`, after toggling `line` in the app's own list:
+editor.set_markers(
+    self.breakpoints
+        .iter()
+        .map(|&line| Marker::new(line, 0, 0, MarkerKind::Breakpoint))
+        .collect(),
+);
+```
+
+With a mapper set, a gutter press focuses the editor but does not move the
+caret, change the selection or start a drag, and both presses of a double click
+are reported. Without one, a gutter press places the caret.
+
 ## Completion
 
 The popup is language-agnostic: implement `Completer` (or pass a closure) and

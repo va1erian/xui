@@ -103,6 +103,8 @@ pub(crate) struct EditorState {
     pub(crate) markers: Vec<Marker>,
     /// Whether the widget has keyboard focus.
     pub(crate) focused: bool,
+    /// Whether the app maps gutter presses, which then leave the caret alone.
+    pub(crate) gutter_clicks: bool,
     /// Whether a form editor has selected the widget, so its painter draws an
     /// outline (the designer's selection).
     pub(crate) selected: bool,
@@ -154,6 +156,7 @@ impl EditorState {
             options,
             markers: Vec::new(),
             focused: false,
+            gutter_clicks: false,
             selected: false,
             blink_on: true,
             clipboard,

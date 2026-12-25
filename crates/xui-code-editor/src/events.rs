@@ -4,7 +4,8 @@
 //! scrolling and edits.
 //!
 //! The mapper is generic over the app's message type for the [`Ui`] it needs to
-//! measure, focus and repaint; the widget wraps it and raises `on_change`.
+//! measure, focus and repaint; the widget wraps it and raises `on_change`
+//! and `on_gutter_click`.
 
 use xui_core::app::Ui;
 use xui_core::backend::{Event, WidgetId};
@@ -29,11 +30,13 @@ use keys::key_down;
 use pointer::{mouse_move, mouse_press, press_popup};
 use wheel::wheel;
 
-/// What an event did, so the widget knows whether to raise `on_change`.
+/// What an event did, so the widget knows which of the app's mappers to call.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Outcome {
     /// Whether the text changed and `on_change` should fire.
     pub changed: bool,
+    /// The line whose gutter was pressed, for `on_gutter_click`.
+    pub gutter_line: Option<usize>,
 }
 
 /// The metrics and viewport for the current bounds and buffer.
@@ -163,7 +166,10 @@ fn dispatch<M: 'static>(
             );
             completing::after_char(state, *character);
             finish_edit(state, ui, id);
-            Some(Outcome { changed: true })
+            Some(Outcome {
+                changed: true,
+                ..Outcome::default()
+            })
         }
         Event::Timer { .. } => {
             if state.focused {
