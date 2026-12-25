@@ -260,6 +260,35 @@ fn a_native_surface_moves_between_the_window_and_the_palette() {
     backend.close_window(window);
 }
 
+/// Palettes lie over one another as their nodes are painted. The windows are
+/// never shown.
+#[test]
+fn a_raised_palette_goes_over_the_others() {
+    let backend = D2dBackend::new();
+    backend.init();
+    let title = "xui-d2d palette order test";
+    let window = backend.open_window(&PlatformSpec::new(title)).unwrap();
+    let main = os::main_window(title);
+    // Told apart by their widths.
+    let nodes = [100, 110, 120].map(|width| {
+        let spec = NodeSpec::new(NodeKind::Container, Rect::new(0, 0, width, 80));
+        let id = backend.create(ParentRef::Window(window), &spec).unwrap();
+        assert!(backend.set_detached(id, true));
+        id
+    });
+    let widths = || {
+        let places = os::palettes(main).into_iter().map(|hwnd| os::place(hwnd).0);
+        places.map(|at| at.2 - at.0).collect::<Vec<_>>()
+    };
+    assert_eq!(widths(), [120, 110, 100], "topmost first");
+    backend.raise(nodes[0]);
+    assert_eq!(widths(), [100, 120, 110]);
+    backend.raise(nodes[1]);
+    assert_eq!(widths(), [110, 100, 120]);
+    backend.close_window(window);
+    assert!(os::palettes(main).is_empty());
+}
+
 /// The palette's own look, against the same panel docked.
 #[test]
 #[ignore = "reads the screen: needs an interactive desktop; run in the sandbox with --include-ignored"]
