@@ -77,23 +77,27 @@ fn cursor(borders: Borders) -> Cursor {
     }
 }
 
-/// `frame` with `borders` moved by `(dx, dy)`, within an area of `size` and no
-/// smaller than `min`.
-fn stretched(frame: Rect, borders: Borders, by: Point, size: Size, min: Size) -> Rect {
+/// `frame` with `borders` moved by `(dx, dy)`, inside `room` and no smaller
+/// than `min`.
+fn stretched(frame: Rect, borders: Borders, by: Point, room: Rect, min: Size) -> Rect {
     let mut rect = frame;
     if borders.left {
-        rect.left = (frame.left + by.x).min(frame.right - min.width).max(0);
+        rect.left = (frame.left + by.x)
+            .min(frame.right - min.width)
+            .max(room.left);
     } else if borders.right {
         rect.right = (frame.right + by.x)
             .max(frame.left + min.width)
-            .min(size.width);
+            .min(room.right);
     }
     if borders.top {
-        rect.top = (frame.top + by.y).min(frame.bottom - min.height).max(0);
+        rect.top = (frame.top + by.y)
+            .min(frame.bottom - min.height)
+            .max(room.top);
     } else if borders.bottom {
         rect.bottom = (frame.bottom + by.y)
             .max(frame.top + min.height)
-            .min(size.height);
+            .min(room.bottom);
     }
     rect
 }
@@ -107,6 +111,10 @@ pub(super) fn frame_event<M: 'static>(s: &Shared<M>, panel: usize, event: &Event
     let node = s.panels.borrow().get(panel)?.frame;
     let at = s.at(panel)?;
     if !s.state.borrow().panels[at].floating {
+        return None;
+    }
+    if matches!(event, Event::Moved) {
+        s.window_moved(panel);
         return None;
     }
     let borders = |x, y| borders_at(s.ui.bounds(node).size(), x, y, s.ui.dpi());
@@ -135,8 +143,8 @@ pub(super) fn frame_event<M: 'static>(s: &Shared<M>, panel: usize, event: &Event
                     let by = Point::new(to.x - start.x, to.y - start.y);
                     let px = |value: Dip| value.to_px(s.ui.dpi()).value();
                     let min = Size::new(px(MIN_FLOAT.0), px(MIN_FLOAT.1));
-                    let size = s.ui.bounds(s.id).size();
-                    Some(stretched(*frame, *borders, by, size, min))
+                    let room = s.with_space(|space| space.room());
+                    Some(stretched(*frame, *borders, by, room, min))
                 }
                 _ => None,
             };

@@ -116,6 +116,27 @@ fn adopting_leaves_out_lengths_no_layout_can_use() {
 }
 
 #[test]
+fn adopting_takes_a_floating_place_left_of_and_above_the_area() {
+    let mut s = state(&[("a", Left)]);
+    let mut saved = s.clone();
+    saved.panels[0].float = [dip(-350.0), dip(-160.0), dip(200.0), dip(100.0)];
+    s.adopt(&saved);
+    assert_eq!(s.panels[0].float, saved.panels[0].float);
+}
+
+#[test]
+fn adopting_keeps_the_known_place_over_a_nan_corner_or_a_negative_size() {
+    for (field, bad) in [(0, f32::NAN), (1, f32::NAN), (2, -1.0), (3, -1.0)] {
+        let mut s = state(&[("a", Left)]);
+        let mut saved = s.clone();
+        saved.panels[0].float = [dip(-5.0), dip(-5.0), dip(300.0), dip(150.0)];
+        saved.panels[0].float[field] = Dip(bad);
+        s.adopt(&saved);
+        assert_eq!(s.panels[0].float, panel("a", Left).float, "{field}: {bad}");
+    }
+}
+
+#[test]
 fn adopting_its_own_state_changes_nothing() {
     let mut s = state(&[("a", Left), ("b", Top), ("c", Bottom)]);
     s.panels[0].length = DockLength::Fit;

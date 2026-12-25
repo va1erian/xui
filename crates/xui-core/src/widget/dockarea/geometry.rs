@@ -22,6 +22,12 @@ const MIN_LENGTH: Dip = Dip(48.0);
 const MIN_CENTER: Dip = Dip(80.0);
 /// The smallest floating panel.
 pub(super) const MIN_FLOAT: (Dip, Dip) = (Dip(80.0), Dip(64.0));
+/// How far a panel in a window of its own may be from the area's corner, in
+/// pixels: the 16 bits of a window system's coordinates.
+const DESKTOP: i32 = i16::MAX as i32;
+/// The largest width or height of such a panel, in pixels, which is what a
+/// graphics device can commonly draw on.
+const LARGEST: i32 = DESKTOP / 2;
 /// How near an edge without panels a pointer has to be to dock there.
 const EDGE: Dip = Dip(24.0);
 
@@ -44,6 +50,8 @@ pub(super) struct Placed {
 pub(super) struct Space<'a> {
     pub(super) size: Size,
     pub(super) dpi: u32,
+    /// Whether floating panels are windows of their own, which leave the area.
+    pub(super) detached: bool,
     /// The height the panel with a key wants for its content at a width.
     pub(super) natural: &'a dyn Fn(&str, i32) -> i32,
 }
@@ -53,14 +61,28 @@ impl Space<'_> {
         value.to_px(self.dpi).value().max(0)
     }
 
-    /// The frame of a panel floating at `float`: inside the area, moved and
-    /// then shrunk as far as that takes.
+    /// Where a floating panel can be: in the area, or anywhere on the desktop.
+    pub(super) fn room(&self) -> Rect {
+        if self.detached {
+            Rect::new(-DESKTOP, -DESKTOP, DESKTOP, DESKTOP)
+        } else {
+            Rect::from_size(self.size)
+        }
+    }
+
+    /// The frame of a panel floating at `float`: inside its [`room`](Self::room),
+    /// moved and then shrunk as far as that takes.
     pub(super) fn float_rect(&self, float: [Dip; 4]) -> Rect {
-        let size = |value: Dip, min: Dip, room: i32| self.px(value).max(self.px(min)).min(room);
-        let width = size(float[2], MIN_FLOAT.0, self.size.width);
-        let height = size(float[3], MIN_FLOAT.1, self.size.height);
-        let left = self.px(float[0]).min(self.size.width - width);
-        let top = self.px(float[1]).min(self.size.height - height);
+        let room = self.room();
+        let size = |value: Dip, min: Dip, room: i32| {
+            self.px(value).max(self.px(min)).min(room.min(LARGEST))
+        };
+        let width = size(float[2], MIN_FLOAT.0, room.width());
+        let height = size(float[3], MIN_FLOAT.1, room.height());
+        let place =
+            |value: Dip, from: i32, to: i32| value.to_px(self.dpi).value().min(to).max(from);
+        let left = place(float[0], room.left, room.right - width);
+        let top = place(float[1], room.top, room.bottom - height);
         Rect::new(left, top, left + width, top + height)
     }
 
@@ -199,6 +221,10 @@ impl Space<'_> {
         placed: &Placed,
         point: Point,
     ) -> Option<(DockSide, usize)> {
+        // A panel that is a window of its own is let go outside to stay there.
+        if self.detached && !Rect::from_size(self.size).contains(point) {
+            return None;
+        }
         // A pointer dragged out of the window still means the edge it left by.
         let point = Point::new(
             point.x.clamp(0, (self.size.width - 1).max(0)),

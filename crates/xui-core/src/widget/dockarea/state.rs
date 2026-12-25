@@ -66,7 +66,8 @@ pub struct DockPanelState {
     /// How much of its side the panel takes while docked.
     pub length: DockLength,
     /// The panel's place while floating, as `[x, y, width, height]` from the
-    /// area's top-left corner.
+    /// area's top-left corner. A panel in a window of its own can be outside
+    /// the area, so `x` and `y` can be negative.
     pub float: [Dip; 4],
 }
 
@@ -149,7 +150,9 @@ impl DockState {
                 DockLength::Fill(weight) if !usable(Dip(weight)) => known.length,
                 length => length,
             };
-            let float = if panel.float.into_iter().all(usable) {
+            let [x, y, width, height] = panel.float;
+            let placed = x.value().is_finite() && y.value().is_finite();
+            let float = if placed && usable(width) && usable(height) {
                 panel.float
             } else {
                 known.float

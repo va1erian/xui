@@ -129,6 +129,11 @@ pub enum Event {
         /// New client height.
         height: i32,
     },
+    /// A node shown in a window of its own (see
+    /// [`Backend::set_detached`](super::Backend::set_detached)) has new bounds
+    /// that nobody gave it: the window it belongs to moved, or the backend
+    /// brought it back onto a screen.
+    Moved,
     /// A repaint is requested; `dirty` is the region to repaint.
     Paint {
         /// The dirty region, in the widget's client pixels.

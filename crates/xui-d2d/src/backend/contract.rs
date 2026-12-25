@@ -14,6 +14,7 @@ use xui_core::router::WidgetHost;
 use xui_core::{Dip, Rect, Theme};
 
 use super::canvas::metrics;
+use super::pane::Change;
 use super::scene::Node;
 use super::{D2dBackend, Shared, window};
 use crate::sys::gfx::TextParams;
@@ -163,9 +164,13 @@ impl Backend for D2dBackend {
         node.wants_tab = spec.wants_tab;
         node.contained = spec.contained;
         node.steady = spec.steady;
+        node.modal = spec.modal;
         shared.scene.borrow_mut().insert(id, node);
         if spec.popup {
             shared.place_surfaces(window);
+        }
+        if spec.modal {
+            shared.sync_panes(window, Change::Moved(&[]));
         }
         Ok(id)
     }
@@ -176,15 +181,22 @@ impl Backend for D2dBackend {
         };
         self.shared.invalidate(id);
         let removed = self.shared.scene.borrow_mut().remove(id);
-        for gone in removed {
-            self.shared.forget(window, gone);
-            self.shared.drop_surface(gone, window, false);
+        // Every surface leaves its pane before any pane goes: its holder may
+        // keep it.
+        for gone in &removed {
+            self.shared.forget(window, *gone);
+            self.shared.drop_surface(*gone, window, false);
         }
+        for gone in removed {
+            self.shared.drop_pane(gone);
+        }
+        self.shared.sync_panes(window, Change::Moved(&[]));
         self.shared.place_surfaces(window);
     }
 
     fn apply_moves(&self, window: WindowId, moves: &[(WidgetId, Rect)]) {
         let mut resized = Vec::new();
+        let mut moved = Vec::new();
         for (id, rect) in moves {
             let before = self.shared.scene.borrow().shown_area(*id);
             let previous = {
@@ -199,14 +211,19 @@ impl Backend for D2dBackend {
             if previous == *rect {
                 continue;
             }
-            if let Some(before) = before {
-                self.shared.invalidate_area(window, before);
+            moved.push(*id);
+            // A pane takes its picture along, and hears of a new size itself.
+            if !self.shared.is_detached(*id) {
+                if let Some(before) = before {
+                    self.shared.invalidate_area(*id, before);
+                }
+                self.shared.invalidate(*id);
             }
-            self.shared.invalidate(*id);
             if previous.width() != rect.width() || previous.height() != rect.height() {
                 resized.push((*id, *rect));
             }
         }
+        self.shared.sync_panes(window, Change::Moved(&moved));
         self.shared.place_surfaces(window);
         // There is no child window to fire `WM_SIZE`, so a resized widget is
         // told directly or its cached layout goes stale.
@@ -236,8 +253,20 @@ impl Backend for D2dBackend {
             for member in members {
                 self.shared.invalidate(member);
             }
-            self.place_surfaces_of(id);
+            if let Some(window) = self.shared.window_of(id) {
+                self.shared.stack_panes(window);
+                self.shared.sync_panes(window, Change::Moved(&[]));
+                self.shared.place_surfaces(window);
+            }
         }
+    }
+
+    fn set_detached(&self, id: WidgetId, detached: bool) -> bool {
+        self.shared.set_detached(id, detached)
+    }
+
+    fn is_detached(&self, id: WidgetId) -> bool {
+        self.shared.is_detached(id)
     }
 
     fn set_cursor(&self, id: WidgetId, cursor: Cursor) {
@@ -306,7 +335,7 @@ impl Backend for D2dBackend {
 
     fn set_text(&self, id: WidgetId, text: &str) {
         let areas = self.shared.scene.borrow_mut().set_text(id, text);
-        self.shared.repaint_change(id, areas);
+        self.shared.repaint_areas(id, areas);
     }
 
     fn text(&self, id: WidgetId) -> String {
@@ -344,9 +373,9 @@ impl Backend for D2dBackend {
 
     fn invalidate_rect(&self, id: WidgetId, rect: Rect) {
         let origin = self.shared.scene.borrow().shown_area(id);
-        if let (Some(window), Some(origin)) = (self.shared.window_of(id), origin) {
+        if let Some(origin) = origin {
             self.shared
-                .invalidate_area(window, rect.offset(origin.left, origin.top));
+                .invalidate_area(id, rect.offset(origin.left, origin.top));
         }
     }
 
@@ -394,13 +423,7 @@ impl Backend for D2dBackend {
     }
 
     fn client_rect(&self, window: WindowId) -> Rect {
-        self.shared
-            .windows
-            .borrow()
-            .get(&window.raw())
-            .map_or(Rect::default(), |state| {
-                Rect::new(0, 0, state.size.0, state.size.1)
-            })
+        self.shared.client_of(window)
     }
 
     fn system_theme(&self) -> Option<Theme> {
@@ -450,15 +473,6 @@ impl Backend for D2dBackend {
             sys::kill_timer(hwnd, id.0);
         }
         self.shared.timers.borrow_mut().remove(&id.0);
-    }
-}
-
-impl D2dBackend {
-    /// Puts the native child windows of `id`'s window where their nodes are.
-    fn place_surfaces_of(&self, id: WidgetId) {
-        if let Some(window) = self.shared.window_of(id) {
-            self.shared.place_surfaces(window);
-        }
     }
 }
 

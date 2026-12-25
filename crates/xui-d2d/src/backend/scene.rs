@@ -10,6 +10,7 @@ use xui_core::backend::{Cursor, Painter, ParentRef, WidgetId, WindowId};
 use xui_core::geometry::{Point, Rect};
 
 mod change;
+mod host;
 mod tab;
 
 /// One node the front layer created.
@@ -29,9 +30,13 @@ pub(super) struct Node {
     pub(super) tab_stop: bool,
     pub(super) wants_tab: bool,
     pub(super) contained: bool,
+    /// Whether it is shown in a window of its own (`Backend::set_detached`).
+    pub(super) detached: bool,
     /// Its picture does not depend on input (`NodeSpec::steady`), so
     /// delivering an event does not repaint it.
     pub(super) steady: bool,
+    /// It keeps input from what is painted under it (`NodeSpec::modal`).
+    pub(super) modal: bool,
     seq: u64,
 }
 
@@ -51,7 +56,9 @@ impl Node {
             tab_stop: false,
             wants_tab: false,
             contained: false,
+            detached: false,
             steady: false,
+            modal: false,
             seq: 0,
         }
     }
@@ -187,11 +194,15 @@ impl Scene {
         Some(node.bounds.offset(left, top))
     }
 
-    /// The window-coordinate rectangle `id`'s ancestors clip it to.
+    /// The window-coordinate rectangle `id`'s ancestors clip it to: those up
+    /// to the detached node whose window shows it.
     pub(super) fn ancestor_clip(&self, id: WidgetId) -> Option<Rect> {
         let mut clip: Option<Rect> = None;
-        let mut parent = self.get(id)?.parent;
-        while let ParentRef::Widget(parent_id) = parent {
+        let node = self.get(id)?;
+        let (mut parent, mut detached) = (node.parent, node.detached);
+        while let ParentRef::Widget(parent_id) = parent
+            && !detached
+        {
             let Some(ancestor) = self.get(parent_id) else {
                 break;
             };
@@ -206,7 +217,7 @@ impl Scene {
                 );
                 clip = Some(clip.map_or(rect, |current| intersect(current, rect)));
             }
-            parent = ancestor.parent;
+            (parent, detached) = (ancestor.parent, ancestor.detached);
         }
         clip
     }
@@ -250,17 +261,22 @@ impl Scene {
         self.all_ancestry(id, |node| node.enabled)
     }
 
-    /// The topmost visible, enabled node of `window` under `(x, y)`, with the
-    /// point in that node's own coordinates.
+    /// The topmost visible, enabled node under `(x, y)` that `window` shows, or
+    /// that its detached node `host` does, with the point in that node's own
+    /// coordinates.
     pub(super) fn hit_test(
         &self,
         window: WindowId,
+        host: Option<WidgetId>,
         x: i32,
         y: i32,
     ) -> Option<(WidgetId, i32, i32)> {
         let point = Point::new(x, y);
         self.iter().rev().find_map(|(id, node)| {
-            if node.window != window || !self.all_ancestry(id, |n| n.visible && n.enabled) {
+            if node.window != window
+                || !self.all_ancestry(id, |n| n.visible && n.enabled)
+                || self.host_of(id) != host
+            {
                 return None;
             }
             let bounds = self.absolute_bounds(id)?;
@@ -324,9 +340,12 @@ mod tests {
     #[test]
     fn the_topmost_node_under_the_point_gets_the_hit_in_its_own_coordinates() {
         let (scene, window) = scene();
-        assert_eq!(scene.hit_test(window, 20, 20), Some((id(2), 5, 5)));
-        assert_eq!(scene.hit_test(window, 100, 100), Some((id(1), 90, 90)));
-        assert_eq!(scene.hit_test(window, 200, 200), None);
+        assert_eq!(scene.hit_test(window, None, 20, 20), Some((id(2), 5, 5)));
+        assert_eq!(
+            scene.hit_test(window, None, 100, 100),
+            Some((id(1), 90, 90))
+        );
+        assert_eq!(scene.hit_test(window, None, 200, 200), None);
     }
 
     #[test]
@@ -334,7 +353,7 @@ mod tests {
         let (mut scene, window) = scene();
         scene.get_mut(id(1)).unwrap().visible = false;
         assert!(!scene.effectively_visible(id(2)));
-        assert_eq!(scene.hit_test(window, 20, 20), None);
+        assert_eq!(scene.hit_test(window, None, 20, 20), None);
     }
 
     #[test]
@@ -342,7 +361,7 @@ mod tests {
         let (mut scene, window) = scene();
         scene.get_mut(id(1)).unwrap().clip = Some(Rect::new(0, 0, 30, 30));
         assert_eq!(scene.ancestor_clip(id(2)), Some(Rect::new(10, 10, 40, 40)));
-        assert_eq!(scene.hit_test(window, 50, 50), Some((id(1), 40, 40)));
+        assert_eq!(scene.hit_test(window, None, 50, 50), Some((id(1), 40, 40)));
     }
 
     #[test]

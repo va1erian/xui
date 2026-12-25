@@ -47,6 +47,8 @@ struct Node {
     clip: Option<Rect>,
     /// Whether the node asked to be a transient popup surface.
     popup: bool,
+    /// Whether it was given a window of its own.
+    detached: bool,
 }
 
 /// A window the headless backend recorded.
@@ -130,6 +132,11 @@ struct State {
     ///
     /// [`Backend::set_timer`]: super::Backend::set_timer
     timers_available: bool,
+    /// Whether [`Backend::set_detached`] gives a node a window (not by
+    /// default, like a backend without such windows).
+    ///
+    /// [`Backend::set_detached`]: super::Backend::set_detached
+    detaches: bool,
 }
 
 impl HeadlessBackend {
@@ -143,6 +150,13 @@ impl HeadlessBackend {
     /// stand-in for what the user does while the loop runs.
     pub(crate) fn on_modal(&self, hook: impl Fn(WindowId) + 'static) {
         self.state.borrow_mut().modal_hook = Some(Rc::new(hook));
+    }
+
+    /// Lets [`Backend::set_detached`] give nodes windows of their own.
+    ///
+    /// [`Backend::set_detached`]: super::Backend::set_detached
+    pub(crate) fn allow_detaching(&self) {
+        self.state.borrow_mut().detaches = true;
     }
 
     /// The window changes made so far.
@@ -194,6 +208,7 @@ impl HeadlessBackend {
                 frame_requests: 0,
                 timers: Vec::new(),
                 timers_available: true,
+                detaches: false,
             }),
         }
     }

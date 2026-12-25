@@ -29,7 +29,9 @@ fn place<M: 'static>(ui: &Ui<M>, field: WidgetId, s: &Shared<M>) -> Rect {
     let (local, window) = (ui.bounds(field), ui.window_bounds(field));
     let row = row_height(ui.dpi());
     let (count, selected) = (s.items.len(), s.selected.get());
-    let rect = s.list.open(window, ui.client_rect(), row, count, selected);
+    let rect = s
+        .list
+        .open(window, ui.popup_area(field), row, count, selected);
     rect.offset(local.left - window.left, local.top - window.top)
 }
 

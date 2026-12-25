@@ -170,6 +170,14 @@ pub struct NodeSpec {
     /// onto a button. A steady node is left alone. A backend may ignore the
     /// flag.
     pub steady: bool,
+    /// Whether the node, while it shows, keeps input from everything painted
+    /// before it in the window, or in the node it is in: the scrim of a dialog.
+    ///
+    /// Covering those nodes does that by itself, except for a detached one
+    /// ([`Backend::set_detached`](super::Backend::set_detached)), which has a
+    /// window of its own. A backend that has those keeps input from them, and
+    /// hides the ones that would lie over what the scrim is for.
+    pub modal: bool,
 }
 
 impl NodeSpec {
@@ -187,6 +195,7 @@ impl NodeSpec {
             popup: false,
             contained: false,
             steady: false,
+            modal: false,
         }
     }
 
@@ -235,6 +244,13 @@ impl NodeSpec {
     /// [`NodeSpec::steady`].
     pub fn steady(mut self) -> NodeSpec {
         self.steady = true;
+        self
+    }
+
+    /// Keeps input from what the node is painted over. See
+    /// [`NodeSpec::modal`].
+    pub fn modal(mut self) -> NodeSpec {
+        self.modal = true;
         self
     }
 }

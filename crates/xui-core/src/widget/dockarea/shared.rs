@@ -100,6 +100,9 @@ pub(super) struct Shared<M: 'static> {
     /// The widget that gets the keyboard back after mouse work on the area.
     pub(super) focus_home: Cell<Option<WidgetId>>,
     pub(super) on_change: RefCell<Option<ChangeMapper<M>>>,
+    /// Whether floating panels are windows of their own. Cleared when the
+    /// backend turns out to have none.
+    pub(super) detachable: Cell<bool>,
 }
 
 impl<M: 'static> Shared<M> {
@@ -197,6 +200,7 @@ impl<M: 'static> Shared<M> {
         f(&Space {
             size: self.ui.bounds(self.id).size(),
             dpi,
+            detached: self.detachable.get(),
             natural: &natural,
         })
     }
@@ -205,13 +209,43 @@ impl<M: 'static> Shared<M> {
     /// again when its size changed, or always with `content` (the content may
     /// have).
     pub(super) fn relayout(&self, content: bool) {
+        self.arrange(content);
+        if !self.detach_floating() {
+            self.detachable.set(false);
+            self.arrange(content);
+        }
+    }
+
+    /// Gives every panel that floats a window of its own, if they are to have
+    /// one, the topmost last. `false` when the backend cannot.
+    fn detach_floating(&self) -> bool {
+        if !self.detachable.get() || self.ui.bounds(self.id).is_empty() {
+            return true;
+        }
+        let (panels, stacking) = (self.panels.borrow(), self.stacking.borrow());
+        stacking
+            .iter()
+            .filter(|panel| self.floats(**panel))
+            .map(|panel| panels[*panel].frame)
+            .all(|frame| self.ui.is_detached(frame) || self.ui.set_detached(frame, true))
+    }
+
+    /// The nodes' part of [`relayout`](Self::relayout). A panel gets its window
+    /// after it was moved, and loses it before, so neither shows elsewhere.
+    fn arrange(&self, content: bool) {
         let panels = self.panels.borrow();
         let state = self.state.borrow().clone();
         for panel in panels.iter() {
-            let open = state
-                .position(&panel.key)
-                .is_some_and(|at| state.panels[at].open);
-            self.ui.set_visible(panel.frame, open);
+            let place = state.position(&panel.key).map(|at| &state.panels[at]);
+            let mut detached = self.ui.is_detached(panel.frame);
+            if detached && !(self.detachable.get() && place.is_some_and(|place| place.floating)) {
+                detached = !self.ui.set_detached(panel.frame, false);
+            }
+            let open = place.is_some_and(|place| place.open);
+            // One that opens in its own window is moved first.
+            if !(open && detached) {
+                self.ui.set_visible(panel.frame, open);
+            }
         }
         if self.ui.bounds(self.id).is_empty() {
             return;
@@ -247,6 +281,25 @@ impl<M: 'static> Shared<M> {
         self.ui.apply_moves(&moves);
         for (panel, rect) in contents {
             panel.placed(&self.ui, rect);
+        }
+        for panel in panels.iter().filter(|p| self.ui.is_detached(p.frame)) {
+            let at = state.position(&panel.key);
+            let open = at.is_some_and(|at| state.panels[at].open);
+            self.ui.set_visible(panel.frame, open);
+        }
+    }
+
+    /// Notes where `panel`'s window is, after the area's moved without it.
+    pub(super) fn window_moved(&self, panel: usize) {
+        let frame = self.panels.borrow().get(panel).map(|panel| panel.frame);
+        let (Some(frame), Some(at)) = (frame, self.at(panel)) else {
+            return;
+        };
+        let place = self.ui.bounds(frame);
+        self.set_float_origin(at, place);
+        // A closed panel keeps its window, hidden, but has no frame.
+        if let Some(Some(frame)) = self.placed.borrow_mut().frames.get_mut(at) {
+            *frame = place;
         }
     }
 

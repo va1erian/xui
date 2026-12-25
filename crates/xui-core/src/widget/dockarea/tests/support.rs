@@ -49,6 +49,28 @@ pub(super) fn two_panels() -> Fixture {
 }
 
 pub(super) fn fixture(panels: Vec<DockPanelBuild<u32>>) -> Fixture {
+    build(panels, Windows::Unasked)
+}
+
+/// [`two_panels`] in a detachable area, on a backend with windows for them.
+pub(super) fn detachable_panels() -> Fixture {
+    build(vec![panel("a"), panel("b")], Windows::Supported)
+}
+
+/// [`two_panels`] in a detachable area, on a backend without such windows.
+pub(super) fn refused_panels() -> Fixture {
+    build(vec![panel("a"), panel("b")], Windows::Missing)
+}
+
+/// Whether the area asks for windows of their own, and the backend has them.
+#[derive(Clone, Copy, PartialEq)]
+enum Windows {
+    Unasked,
+    Supported,
+    Missing,
+}
+
+fn build(panels: Vec<DockPanelBuild<u32>>, windows: Windows) -> Fixture {
     let backend = Rc::new(HeadlessBackend::new());
     let window = backend.open_window(&PlatformSpec::new("dock")).unwrap();
     backend.resize_window(window, 800, 600);
@@ -58,9 +80,15 @@ pub(super) fn fixture(panels: Vec<DockPanelBuild<u32>>) -> Fixture {
     let runtime = Runtime::primary(Rc::clone(&core), TestApp(Rc::clone(&log)));
     runtime.attach(backend.as_ref());
     let handle = Handle::<DockArea<u32>>::new();
-    let dock = panels
+    let mut dock = panels
         .into_iter()
         .fold(dock_area(column()), |dock, panel| dock.panel(panel));
+    if windows == Windows::Supported {
+        backend.allow_detaching();
+    }
+    if windows != Windows::Unasked {
+        dock = dock.detachable();
+    }
     let layout = column().child(dock.on_change(CHANGED).bind(&handle).fill(1));
     let mounted = ui.mount(layout).unwrap();
     Fixture {

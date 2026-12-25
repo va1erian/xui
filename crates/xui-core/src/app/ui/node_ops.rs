@@ -145,6 +145,37 @@ impl<M: 'static> Ui<M> {
         self.core.backend().raise(id);
     }
 
+    /// Shows a node, with everything inside it, in an OS window of its own
+    /// that floats over this one (`true`), or in this window again (`false`).
+    /// Returns whether it is now where it was asked to be: a backend without
+    /// such windows leaves the node where it is.
+    ///
+    /// Nothing else about the node changes: it keeps its parent, its state and
+    /// its events, and its bounds stay relative to its parent, so they may lie
+    /// outside the window. When the window moves the node stays where it is on
+    /// the screen, so its bounds change, and it gets
+    /// [`Event::Moved`](crate::backend::Event::Moved).
+    pub fn set_detached(&self, id: WidgetId, detached: bool) -> bool {
+        self.core.backend().set_detached(id, detached)
+    }
+
+    /// Whether [`Ui::set_detached`] gave this very node a window of its own.
+    pub fn is_detached(&self, id: WidgetId) -> bool {
+        self.core.backend().is_detached(id)
+    }
+
+    /// Where a popup that belongs to `id` can show, in the coordinates of
+    /// [`Ui::window_bounds`]: the client area, or the detached node `id` is in.
+    pub fn popup_area(&self, id: WidgetId) -> Rect {
+        let backend = self.core.backend();
+        let window = self.core.place().map(|place| place.node());
+        std::iter::successors(Some(id), |id| {
+            backend.parent(*id).filter(|parent| Some(*parent) != window)
+        })
+        .find(|id| backend.is_detached(*id))
+        .map_or_else(|| self.client_rect(), |id| self.window_bounds(id))
+    }
+
     /// Requests the pointer shape shown over a node.
     pub fn set_cursor(&self, id: WidgetId, cursor: Cursor) {
         self.core.backend().set_cursor(id, cursor);

@@ -4,7 +4,8 @@
 //!
 //! Drag a panel by its caption to move it, drag a divider or a floating
 //! panel's border to resize it, and double-click a caption to float or dock
-//! it.
+//! it. On a backend with such windows a floating panel can leave this one:
+//! the `d2d_palettes` example of `xui-d2d` shows that.
 //!
 //! Run with:
 //!
@@ -180,6 +181,7 @@ fn main() -> Result<()> {
                             .size(200, 140)
                             .floating(220, 250),
                     )
+                    .detachable()
                     .on_change(Msg::Rearranged)
                     .bind(&demo.dock)
                     .fill(1),

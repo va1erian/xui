@@ -17,6 +17,7 @@ mod embed;
 mod embed_motion;
 mod icon;
 mod modal;
+mod popup;
 mod reduced_motion;
 mod runtime;
 mod system_theme;

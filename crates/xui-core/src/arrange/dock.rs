@@ -64,6 +64,16 @@ impl<M: 'static> DockAreaBuild<M> {
         self
     }
 
+    /// Makes the floating panels windows of their own, which the user can drag
+    /// out of the window and back in: see [`DockArea::set_detachable`].
+    pub fn detachable(mut self) -> DockAreaBuild<M> {
+        self.build = self.build.then(|area| {
+            area.set_detachable(true);
+            area
+        });
+        self
+    }
+
     /// Fills `handle` with the area when it is created.
     pub fn bind(mut self, handle: &Handle<DockArea<M>>) -> DockAreaBuild<M> {
         self.build = self.build.bind(handle);

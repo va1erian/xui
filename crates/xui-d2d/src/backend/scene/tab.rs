@@ -7,6 +7,7 @@
 //! reachable, so the focus cannot leave a modal surface.
 
 use xui_core::backend::{WidgetId, WindowId};
+use xui_core::geometry::Rect;
 
 use super::Scene;
 
@@ -15,12 +16,14 @@ impl Scene {
     /// `focused` in `window`, wrapping at either end.
     ///
     /// `None` when nothing can take the focus, and when the focus holder keeps
-    /// Tab for itself: a node that wants Tab or a popup surface.
+    /// Tab for itself: a node that wants Tab or a popup surface. `client` is
+    /// the window's client area.
     pub(in crate::backend) fn tab_destination(
         &self,
         window: WindowId,
         focused: Option<WidgetId>,
         backwards: bool,
+        client: Rect,
     ) -> Option<WidgetId> {
         let holder = focused.and_then(|id| self.get(id));
         if holder.is_some_and(|node| node.wants_tab || node.popup) {
@@ -34,6 +37,7 @@ impl Scene {
                     && self.effectively_visible(*id)
                     && self.effectively_enabled(*id)
                     && self.is_uncovered(*id)
+                    && self.is_open_to_input(*id, client)
             })
             .map(|(id, _)| id)
             .collect();
@@ -58,7 +62,7 @@ impl Scene {
             bounds.left + bounds.width() / 2,
             bounds.top + bounds.height() / 2,
         );
-        self.hit_test(node.window, x, y)
+        self.hit_test(node.window, self.host_of(id), x, y)
             .is_some_and(|(top, _, _)| top == id || self.is_ancestor(id, top))
     }
 }
@@ -66,7 +70,6 @@ impl Scene {
 #[cfg(test)]
 mod tests {
     use xui_core::backend::ParentRef;
-    use xui_core::geometry::Rect;
 
     use super::super::Node;
     use super::*;
@@ -76,6 +79,7 @@ mod tests {
     }
 
     const WINDOW: u64 = 1;
+    const CLIENT: Rect = Rect::new(0, 0, 400, 300);
 
     fn window() -> WindowId {
         WindowId::from_raw(WINDOW)
@@ -95,7 +99,7 @@ mod tests {
     }
 
     fn next(scene: &Scene, from: Option<u64>, backwards: bool) -> Option<WidgetId> {
-        scene.tab_destination(window(), from.map(id), backwards)
+        scene.tab_destination(window(), from.map(id), backwards, CLIENT)
     }
 
     #[test]

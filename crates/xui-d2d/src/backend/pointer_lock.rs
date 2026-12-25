@@ -17,7 +17,8 @@ impl Shared {
         let Some(hwnd) = self.window_of(id).and_then(|w| self.hwnd_of(w)) else {
             return;
         };
-        if pointer_lock::lock(hwnd) {
+        let shown = self.hwnd_showing(id).unwrap_or(hwnd);
+        if pointer_lock::lock(hwnd, shown) {
             self.locked.set(Some(id));
         }
     }
@@ -35,13 +36,12 @@ impl Shared {
     }
 
     /// Re-pins the cursor after `window` moved or changed size or DPI.
-    pub(super) fn repin(&self, window: WindowId, hwnd: crate::sys::window::Hwnd) {
-        if self
-            .locked
-            .get()
-            .is_some_and(|id| self.window_of(id) == Some(window))
+    pub(super) fn repin(&self, window: WindowId) {
+        let locked = self.locked.get();
+        if let Some(id) = locked.filter(|id| self.window_of(*id) == Some(window))
+            && let Some(shown) = self.hwnd_showing(id)
         {
-            pointer_lock::pin(hwnd);
+            pointer_lock::pin(shown);
         }
     }
 
