@@ -22,8 +22,8 @@
   for example to go to a definition or open a context menu. A reported press
   focuses the editor without moving the caret or selection; without a mapper,
   nothing changes. With a Ctrl+click mapper, the symbol under the pointer is
-  underlined (`EditorTheme::link`) while Ctrl is held. The notepad example uses
-  both.
+  underlined (`EditorTheme::link`) while Ctrl is held, until the pointer leaves
+  or the window is deactivated. The notepad example uses both.
 - **The canvas backend reports the Ctrl key.** Pressing or releasing it alone
   now raises `KeyDown`/`KeyUp` with `Key::CONTROL`, as Direct2D does.
 - **Dockable panels.** `dock_area(center)` with `dock_panel(key, title,

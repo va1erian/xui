@@ -72,8 +72,9 @@ pub(super) fn track<M: 'static>(
     }
     match *event {
         Event::MouseLeave => state.link.pointer = None,
-        // The keys are released unseen once another node has the focus.
-        Event::KillFocus => state.link.armed = false,
+        // The keys may be released unseen once another node or another window
+        // has the focus.
+        Event::KillFocus | Event::Activate { active: false, .. } => state.link.armed = false,
         Event::MouseMove { modifiers, .. }
         | Event::MouseDown { modifiers, .. }
         | Event::MouseUp { modifiers, .. }
