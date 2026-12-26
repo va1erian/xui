@@ -10,6 +10,16 @@
   caret or selection, a double click reports twice and the corner beside the
   horizontal scrollbar does nothing; without it, nothing changes. The notepad
   example toggles breakpoint markers with it.
+- **Code editor symbol clicks.** `Editor::on_symbol_ctrl_click` and
+  `Editor::on_symbol_right_click` report a click on an identifier as a `Symbol`
+  (its text, char range, line and column), the right click with the pointer too,
+  for example to go to a definition or open a context menu. A reported press
+  focuses the editor without moving the caret or selection; without a mapper,
+  nothing changes. With a Ctrl+click mapper, the symbol under the pointer is
+  underlined (`EditorTheme::link`) while Ctrl is held. The notepad example uses
+  both.
+- **The canvas backend reports the Ctrl key.** Pressing or releasing it alone
+  now raises `KeyDown`/`KeyUp` with `Key::CONTROL`, as Direct2D does.
 - **Dockable panels.** `dock_area(center)` with `dock_panel(key, title,
   content)` is a `DockArea`: panels docked at any side of some content or
   floating over it, which the user drags, docks, floats, resizes and closes.

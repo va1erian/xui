@@ -150,6 +150,7 @@ pub(super) fn virtual_key(key: &WinitKey) -> Option<Key> {
             NamedKey::Backspace => Key::BACK,
             NamedKey::Delete => Key::DELETE,
             NamedKey::Insert => Key::INSERT,
+            NamedKey::Control => Key::CONTROL,
             NamedKey::Home => Key::HOME,
             NamedKey::End => Key::END,
             NamedKey::PageUp => Key::PAGE_UP,
@@ -206,6 +207,7 @@ mod tests {
         );
         assert_eq!(virtual_key(&WinitKey::Named(NamedKey::F1)), Some(Key::F1));
         for (named, key) in [
+            (NamedKey::Control, Key::CONTROL),
             (NamedKey::F5, Key::F5),
             (NamedKey::F6, Key::F6),
             (NamedKey::F7, Key::F7),

@@ -135,7 +135,12 @@ pub(super) fn mouse_move<M: 'static>(
 
 /// The line drawn at `y`: `None` below the last line of the text, and in the
 /// strip under the last whole line that fits, where nothing is drawn.
-fn line_under(state: &EditorState, layout: &Viewport, first_line: usize, y: i32) -> Option<usize> {
+pub(super) fn line_under(
+    state: &EditorState,
+    layout: &Viewport,
+    first_line: usize,
+    y: i32,
+) -> Option<usize> {
     let row = (y - layout.text.top) / layout.metrics.line_height;
     let row = usize::try_from(row).ok()?;
     let line = first_line + row;

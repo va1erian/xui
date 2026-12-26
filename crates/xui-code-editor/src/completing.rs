@@ -207,6 +207,17 @@ pub(crate) fn mouse_down<M: 'static>(
     }
 }
 
+/// Whether `(x, y)` is over the open popup.
+pub(crate) fn over_popup<M: 'static>(
+    state: &EditorState,
+    ui: &Ui<M>,
+    id: WidgetId,
+    x: i32,
+    y: i32,
+) -> bool {
+    current_layout(state, ui, id).is_some_and(|layout| layout.contains(x, y))
+}
+
 /// Takes a wheel event over the popup, scrolling its list. Returns whether it
 /// was over the popup (and so is not the editor's).
 pub(crate) fn wheel<M: 'static>(

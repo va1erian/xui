@@ -16,9 +16,13 @@
 //!
 //! `XUI_DEMO_AUTOCLOSE_MS` makes it quit itself for smoke runs; it skips the
 //! discard confirmation. See the crate README for the shortcuts.
+//!
+//! Ctrl+click an identifier to select its first use; right click it for a menu
+//! that does the same or searches for it.
 
 mod app;
 mod commands;
+mod shortcuts;
 mod ui;
 
 use std::path::PathBuf;

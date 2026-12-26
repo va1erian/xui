@@ -151,6 +151,19 @@ fn keys_that_change_nothing_do_not_report_a_change() {
 }
 
 #[test]
+fn tapping_ctrl_does_not_split_a_typing_run() {
+    with_ui(|ui, id| {
+        let mut state = state("");
+        state.focused = true;
+        handle(&mut state, ui, id, &Event::Char('a'));
+        handle(&mut state, ui, id, &ctrl(xui_core::message::Key::CONTROL));
+        handle(&mut state, ui, id, &Event::Char('b'));
+        handle(&mut state, ui, id, &ctrl(xui_core::message::Key::Z));
+        assert_eq!(state.buffer.text(), "", "one undo step");
+    });
+}
+
+#[test]
 fn edits_undo_and_redo_report_a_change() {
     use xui_core::message::Key;
 
