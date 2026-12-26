@@ -13,9 +13,11 @@ fn main() {
     eprintln!("skip: the test posts Win32 messages");
 }
 
+// Returned rather than passed to `process::exit`, which on Windows ends the
+// process before its coverage profile is written.
 #[cfg(windows)]
-fn main() {
-    std::process::exit(windowed::run());
+fn main() -> std::process::ExitCode {
+    windowed::run().into()
 }
 
 #[cfg(windows)]
@@ -109,7 +111,7 @@ mod windowed {
     }
 
     /// `0` passes, `1` fails.
-    pub fn run() -> i32 {
+    pub fn run() -> u8 {
         std::thread::spawn(|| {
             std::thread::sleep(Duration::from_secs(20));
             eprintln!("fail: the event loop did not quit within 20 s");
