@@ -121,6 +121,8 @@
   tokens. `Toolbar::is_checked` and `set_checked` read and set the state from
   `update` (a radio group is `set_checked` on the others), and
   `Toolbar::accessibility` reports each item's checked state.
+- **Three more Lucide icons.** `Lucide::Camera`, `Eraser` and `Pipette`, vendored
+  from the same `lucide-static` 1.48.0 release as the rest.
 - **Nine more Lucide icons.** `Lucide::Brush`, `DoorOpen`, `Ghost`, `Grid3x3`,
   `Layers`, `Mountain`, `PaintBucket`, `ZoomIn` and `ZoomOut`, vendored from the
   same `lucide-static` 1.48.0 release as the rest and regenerated with
