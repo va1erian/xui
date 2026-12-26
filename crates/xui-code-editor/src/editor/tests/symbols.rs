@@ -58,6 +58,12 @@ impl Fixture {
         )
     }
 
+    /// The char range drawn as a link.
+    fn link(&self, stage: &Stage<'_, Msg>) -> Option<(usize, usize)> {
+        let state = self.editor.state.borrow();
+        events::link_range(&state, &self.viewport(stage), stage.dpi())
+    }
+
     fn take(&self) -> Vec<Msg> {
         self.messages.take()
     }
@@ -313,9 +319,10 @@ fn without_a_mapper_nothing_changes() {
 }
 
 #[test]
-fn a_right_press_on_the_completion_popup_does_not_reach_the_text_under_it() {
+fn the_completion_popup_covers_the_text_under_it() {
     let configure = |editor: Editor<Msg>, _| {
         editor
+            .on_symbol_ctrl_click(|symbol| Some(Msg::Ctrl(symbol)))
             .on_symbol_right_click(|symbol, at| Some(Msg::Right(symbol, at)))
             .with_completer(|_: &str, _: usize| {
                 Some(Completion {
@@ -330,6 +337,20 @@ fn a_right_press_on_the_completion_popup_does_not_reach_the_text_under_it() {
         click(stage, fixture.cell(stage, 1, 2), RIGHT, Modifiers::NONE);
         assert_eq!(fixture.take(), []);
         assert!(fixture.editor.is_completing(), "still open");
+
+        stage.inject(Event::MouseMove {
+            x: fixture.cell(stage, 1, 2).x,
+            y: fixture.cell(stage, 1, 2).y,
+            modifiers: CTRL,
+        });
+        assert_eq!(fixture.link(stage), None, "covered");
+        click(stage, fixture.cell(stage, 1, 2), LEFT, CTRL);
+        assert_eq!(fixture.take(), [], "the popup took it");
+        assert_eq!(fixture.editor.text(), "print\nunder\nunder");
+
+        fixture.editor.set_text("p\nunder\nunder");
+        fixture.editor.set_caret(1);
+        assert!(fixture.editor.trigger_completion());
 
         let at = fixture.cell(stage, 0, 0);
         click(stage, at, RIGHT, Modifiers::NONE);

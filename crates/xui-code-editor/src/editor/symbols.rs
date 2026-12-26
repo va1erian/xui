@@ -53,7 +53,8 @@ impl<M: 'static> Editor<M> {
     /// ordinary click, as every Ctrl+click is without a mapper.
     ///
     /// While Ctrl is held, the symbol under the pointer is underlined and the
-    /// pointer is a hand.
+    /// pointer is a hand. Without the focus the editor does not see the key, so
+    /// the underline then changes with the next mouse move.
     ///
     /// The closure may call back into this editor, for instance
     /// [`Editor::goto`].
@@ -69,8 +70,8 @@ impl<M: 'static> Editor<M> {
     ///
     /// With a mapper set, a right press focuses the editor but leaves the caret
     /// and selection alone, and each press of a double click counts; off a
-    /// symbol it reports nothing. Without one, the editor ignores right
-    /// presses.
+    /// symbol it reports nothing. The press closes the completion popup unless
+    /// it lands on it. Without a mapper, the editor ignores right presses.
     ///
     /// The closure may call back into this editor, for instance
     /// [`Editor::select`].

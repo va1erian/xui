@@ -102,7 +102,12 @@ a symbol reports nothing. Without a mapper, nothing changes.
 
 With `on_symbol_ctrl_click` set, the symbol under the pointer is underlined in
 `EditorTheme::link` and the pointer becomes a hand while Ctrl is held, so the
-user sees what a click would hit.
+user sees what a click would hit. The editor follows the Ctrl key itself only
+while it has the focus; otherwise the underline is brought up to date by the
+next mouse move. The editor is not told when the whole window loses the focus,
+nor, on the canvas backend, when the pointer leaves the window, so the underline
+can stay, or appear at the pointer's last position, until the next mouse or key
+event corrects it.
 
 ## Completion
 

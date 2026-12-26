@@ -56,7 +56,7 @@ pub(crate) fn link_range(
 }
 
 /// Follows the pointer and the keys through `event`, once it has been handled,
-/// and keeps the pointer shape in step. Returns whether a link appeared or went.
+/// and keeps the pointer shape in step. Returns whether to repaint.
 pub(super) fn track<M: 'static>(
     state: &mut EditorState,
     ui: &Ui<M>,
@@ -66,6 +66,7 @@ pub(super) fn track<M: 'static>(
     if !state.symbol_ctrl_clicks {
         return false;
     }
+    let was_armed = state.link.armed;
     if let Some((x, y)) = event.position() {
         state.link.pointer = Some(Point::new(x, y));
     }
@@ -83,13 +84,15 @@ pub(super) fn track<M: 'static>(
         _ => {}
     }
     let shown = state.link.armed && link_range(state, &viewport(ui, id, state), ui.dpi()).is_some();
-    if shown == state.link.shown {
-        return false;
+    let changed = shown != state.link.shown;
+    if changed {
+        state.link.shown = shown;
+        let cursor = if shown { Cursor::Hand } else { Cursor::Text };
+        state.effects.push(Effect::Cursor(cursor));
     }
-    state.link.shown = shown;
-    let cursor = if shown { Cursor::Hand } else { Cursor::Text };
-    state.effects.push(Effect::Cursor(cursor));
-    true
+    // `shown` is as of the last event, while the painter follows text the app
+    // has changed since, so the keys alone can make the painted link stale.
+    changed || state.link.armed != was_armed
 }
 
 /// Applies a key event. A backend may report the modifiers as they were before

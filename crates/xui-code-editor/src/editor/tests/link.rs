@@ -141,3 +141,54 @@ fn without_a_ctrl_click_mapper_nothing_is_underlined() {
         assert_eq!(underlined(stage, fixture, 0), NONE);
     });
 }
+
+#[test]
+fn holding_shift_or_alt_as_well_hides_the_underline() {
+    with_mapped("one two", |stage, fixture| {
+        fixture.editor.focus();
+        for key in [Key::SHIFT, Key::MENU] {
+            hover(stage, fixture.cell(stage, 0, 0), CTRL);
+            stage.inject(Event::KeyDown {
+                key,
+                modifiers: CTRL,
+                repeat: 1,
+                system: false,
+            });
+            assert_eq!(underlined(stage, fixture, 0), NONE, "{key:?} down");
+            stage.inject(Event::KeyUp {
+                key,
+                modifiers: CTRL,
+                system: false,
+            });
+            assert_eq!(underlined(stage, fixture, 0), [0, 1, 2], "{key:?} up");
+        }
+    });
+}
+
+#[test]
+fn releasing_ctrl_hides_a_link_the_app_scrolled_under_the_pointer() {
+    with_mapped("  one", |stage, fixture| {
+        fixture.editor.focus();
+        hover(stage, fixture.cell(stage, 0, 0), CTRL);
+        fixture.editor.set_text("one");
+        assert_eq!(underlined(stage, fixture, 0), [0, 1, 2]);
+        control(stage, false);
+        assert_eq!(underlined(stage, fixture, 0), NONE);
+    });
+}
+
+#[test]
+fn a_scrollbar_drag_shows_no_underline() {
+    let text = vec!["word"; 100].join("\n");
+    with_mapped(&text, |stage, fixture| {
+        let bar = fixture.viewport(stage).vbar.expect("vbar");
+        down(
+            stage,
+            Point::new(bar.left + 2, bar.top + 2),
+            MouseButton::Left,
+            Modifiers::NONE,
+        );
+        hover(stage, fixture.cell(stage, 0, 1), CTRL);
+        assert_eq!(underlined(stage, fixture, 0), NONE);
+    });
+}
