@@ -5,7 +5,7 @@
 
 use xui_canvas::snapshot::Stage;
 use xui_core::backend::{Cursor, Event};
-use xui_core::geometry::Point;
+use xui_core::geometry::{Point, Rect};
 use xui_core::message::{Key, Modifiers, MouseButton};
 use xui_core::{Color, Theme};
 
@@ -189,6 +189,35 @@ fn a_scrollbar_drag_shows_no_underline() {
             Modifiers::NONE,
         );
         hover(stage, fixture.cell(stage, 0, 1), CTRL);
+        assert_eq!(underlined(stage, fixture, 0), NONE);
+    });
+}
+
+#[test]
+fn a_shortcut_pressed_with_ctrl_keeps_the_underline() {
+    with_mapped("one two", |stage, fixture| {
+        fixture.editor.focus();
+        hover(stage, fixture.cell(stage, 0, 0), CTRL);
+        stage.inject(Event::KeyDown {
+            key: Key::A,
+            modifiers: CTRL,
+            repeat: 1,
+            system: false,
+        });
+        assert_eq!(fixture.editor.selection(), Some((0, 7)), "handled");
+        assert_eq!(underlined(stage, fixture, 0), [0, 1, 2]);
+    });
+}
+
+#[test]
+fn an_editor_shorter_than_a_line_draws_no_underline_outside_it() {
+    with_mapped("one two", |stage, fixture| {
+        let height = fixture.viewport(stage).metrics.line_height;
+        let bounds = Rect::new(0, 0, 300, height / 2);
+        fixture.editor.control.set_bounds(bounds);
+        let x = fixture.cell(stage, 0, 0).x;
+        hover(stage, Point::new(x, 2), CTRL);
+        assert!(fixture.link(stage).is_some(), "over the symbol");
         assert_eq!(underlined(stage, fixture, 0), NONE);
     });
 }

@@ -59,7 +59,7 @@ impl Fixture {
     }
 
     /// The char range drawn as a link.
-    fn link(&self, stage: &Stage<'_, Msg>) -> Option<(usize, usize)> {
+    pub(super) fn link(&self, stage: &Stage<'_, Msg>) -> Option<(usize, usize)> {
         let state = self.editor.state.borrow();
         events::link_range(&state, &self.viewport(stage), stage.dpi())
     }
