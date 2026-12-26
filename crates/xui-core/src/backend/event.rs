@@ -121,7 +121,8 @@ pub enum Event {
     /// A backend tells the window ([`WidgetId::NONE`](super::WidgetId::NONE)),
     /// then the node that has the keyboard focus. That node keeps the focus, so
     /// this is no `KillFocus`; but the keys held when the window is deactivated
-    /// are released unseen, so a widget that follows a held key forgets it here.
+    /// may be released unseen, so a widget that follows a held key forgets it
+    /// here.
     /// It invalidates itself if it looks different then: no backend repaints a
     /// node for this event. A popup that held the focus was closed before, by
     /// its `KillFocus`.

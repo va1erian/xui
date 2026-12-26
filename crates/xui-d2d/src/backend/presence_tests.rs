@@ -28,11 +28,17 @@ struct Log {
     backend: Rc<D2dBackend>,
     events: RefCell<Vec<(WidgetId, Event)>>,
     heir: RefCell<Option<(WidgetId, WidgetId)>>,
+    /// What `deactivating` was at each `Activate`.
+    guarded: RefCell<Vec<bool>>,
 }
 
 impl WidgetHost for Log {
     fn deliver(&self, target: WidgetId, event: &Event) -> bool {
         self.events.borrow_mut().push((target, *event));
+        if matches!(event, Event::Activate { .. }) {
+            let guarded = self.backend.shared.deactivating.get();
+            self.guarded.borrow_mut().push(guarded);
+        }
         let heir = *self.heir.borrow();
         if let Some((popup, owner)) = heir
             && popup == target
@@ -59,6 +65,7 @@ fn fixture() -> Fixture {
         backend: Rc::clone(&backend),
         events: RefCell::default(),
         heir: RefCell::default(),
+        guarded: RefCell::default(),
     });
     backend.set_event_sink(window, Rc::clone(&log) as Rc<dyn WidgetHost>);
     let spec = NodeSpec::new(NodeKind::Custom, Rect::new(0, 0, 50, 50));
@@ -133,6 +140,18 @@ fn activation_goes_to_the_window_and_the_focused_node_which_keeps_the_focus() {
         assert_eq!(f.take(), vec![(WidgetId::NONE, event), (f.node, event)]);
         assert_eq!(f.backend.focus_holder(f.window), Some(f.node));
     }
+}
+
+/// Focusing a node from its handler must not take the activation back.
+#[test]
+fn the_activation_is_guarded_while_the_nodes_hear_that_it_is_lost() {
+    let f = fixture();
+    f.backend.shared.focus_node(f.node);
+    f.send(WM_ACTIVATE, 0);
+    assert_eq!(f.log.guarded.take(), [true, true]);
+    assert!(!f.backend.shared.deactivating.get());
+    f.send(WM_ACTIVATE, CLICK_ACTIVE);
+    assert_eq!(f.log.guarded.take(), [false, false]);
 }
 
 #[test]

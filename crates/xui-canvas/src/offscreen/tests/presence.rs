@@ -17,6 +17,43 @@ fn mv(x: i32) -> Event {
     }
 }
 
+fn up(x: i32) -> Event {
+    Event::MouseUp {
+        x,
+        y: 10,
+        button: MouseButton::Left,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+/// A drag from a node that leaves the window and is released at `end`; whether
+/// the node was told `MouseLeave` by then, which it is not before the release.
+fn told_after_drag_to(end: i32) -> bool {
+    let backend = OffscreenBackend::new();
+    let window = backend.open_window(&PlatformSpec::new("t")).unwrap();
+    let spec = NodeSpec::new(NodeKind::Custom, Rect::new(0, 0, 50, 50));
+    let node = backend.create(ParentRef::Window(window), &spec).unwrap();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    backend.set_event_sink(window, Rc::new(Recorder(Rc::clone(&log))));
+    let left = || log.take().contains(&(node, Event::MouseLeave));
+
+    backend.inject(window, mv(10));
+    backend.set_capture(node);
+    backend.inject(window, Event::MouseLeave);
+    backend.inject(window, mv(-40));
+    backend.inject(window, mv(end));
+    backend.release_capture();
+    assert!(!left(), "told before the release");
+    backend.inject(window, up(end));
+    left()
+}
+
+#[test]
+fn a_drag_released_outside_ends_the_hover_and_one_released_inside_keeps_it() {
+    assert!(told_after_drag_to(-40));
+    assert!(!told_after_drag_to(20));
+}
+
 #[test]
 fn leaving_the_window_tells_the_hovered_node_not_the_focused_one() {
     let backend = OffscreenBackend::new();

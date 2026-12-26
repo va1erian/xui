@@ -234,7 +234,11 @@ fn activation_changes_nothing_in_the_focused_widget() {
             for event in [LOST, activate(true)] {
                 s.inject(event);
                 assert_eq!(s.holder(), Some(holder));
-                assert_eq!(s.picture(), before, "{holder:?} repainted for {event:?}");
+                assert_eq!(
+                    s.picture(),
+                    before,
+                    "{holder:?} looks different after {event:?}"
+                );
                 assert_eq!(s.messages.get(), count);
             }
             visited.push(holder);

@@ -299,12 +299,13 @@ on the title bar or a border. A session driven headlessly
 therefore shows the focus rings, carets and hover states of a real one.
 
 The pointer leaving the window sends `MouseLeave` to the node under it, unless a
-node holds the capture: a drag goes on outside the window. The window gaining or
+node holds the capture: a drag goes on outside the window, and the canvas
+backends send it on the release that ends the drag there. The window gaining or
 losing the activation sends `Event::Activate` to the window (`WidgetId::NONE`)
 and then to its focused node, after a popup that held the focus was dismissed.
 The node keeps the focus and gets no `KillFocus`, but the keys held at that
-moment are released unseen, so a widget that follows a held key (a modifier, say)
-forgets it on `Activate { active: false, .. }`, and invalidates itself if it then
+moment may be released unseen, so a widget that follows a held key (a modifier,
+say) forgets it on `Activate { active: false, .. }`, and invalidates itself if it then
 looks different. Inject either event to drive it headlessly.
 
 **Presenting.** A window keeps its frame between frames, and a frame with no
