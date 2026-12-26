@@ -80,6 +80,11 @@ name = "system_theme"
 harness = false
 required-features = ["winit-backend"]
 
+[[test]]
+name = "winit_presence"
+harness = false
+required-features = ["winit-backend"]
+
 [[example]]
 name = "gl"
 required-features = ["winit-backend"]

@@ -58,7 +58,7 @@ impl App<'_> {
     }
 
     /// Replaces the hovered node, sending `MouseLeave` to the one left behind.
-    fn set_hover(&self, raw: u64, window: WindowId, target: Option<WidgetId>) {
+    pub(super) fn set_hover(&self, raw: u64, window: WindowId, target: Option<WidgetId>) {
         let previous = self
             .shared
             .windows
@@ -180,6 +180,14 @@ impl App<'_> {
     }
 
     pub(super) fn mouse_input(&mut self, raw: u64, state: ElementState, button: WinitButton) {
+        self.route_button(raw, state, button);
+        if state == ElementState::Released {
+            self.drop_hover_outside(raw);
+        }
+    }
+
+    /// Delivers a button press or release to the node it is for.
+    fn route_button(&mut self, raw: u64, state: ElementState, button: WinitButton) {
         let window = Self::window_id(raw);
         let (x, y) = (self.cursor.0 as i32, self.cursor.1 as i32);
         // A locked pointer's hidden cursor may drift, so buttons go to the

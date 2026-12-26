@@ -7,12 +7,14 @@
 //!
 //! The handler is a thin dispatcher: window creation and DPI live in
 //! [`window`], input translation in [`input`] (with the pure mappings in
-//! [`keymap`]), and frame presentation in [`present`].
+//! [`keymap`]), the pointer and the activation leaving a window in
+//! [`presence`], and frame presentation in [`present`].
 
 mod double_click;
 mod input;
 mod keymap;
 mod native;
+mod presence;
 mod present;
 mod window;
 
@@ -30,6 +32,7 @@ use xui_core::message::Modifiers;
 use super::software::RealWindow;
 use super::{Shared, UserEvent};
 use double_click::ClickTracker;
+pub(crate) use presence::PointerPlace;
 use window::dpi_from_scale;
 
 /// Drives one `winit` event loop for a [`super::WinitBackend`].
@@ -50,7 +53,18 @@ struct App<'a> {
     on_ready: Option<(u64, &'a mut dyn FnMut())>,
 }
 
-impl App<'_> {
+impl<'a> App<'a> {
+    fn new(shared: Rc<Shared>, on_ready: Option<(u64, &'a mut dyn FnMut())>) -> App<'a> {
+        App {
+            shared,
+            windows: HashMap::new(),
+            cursor: (0.0, 0.0),
+            modifiers: Modifiers::NONE,
+            double_click: ClickTracker::system(),
+            on_ready,
+        }
+    }
+
     fn window_id(raw: u64) -> WindowId {
         WindowId::from_raw(raw)
     }
@@ -211,7 +225,8 @@ impl ApplicationHandler<UserEvent> for App<'_> {
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor_moved(raw, position.x, position.y);
             }
-            WindowEvent::CursorLeft { .. } => self.apply_cursor(raw, None),
+            WindowEvent::CursorEntered { .. } => self.pointer_entered(raw, window_id),
+            WindowEvent::CursorLeft { .. } => self.pointer_left(raw, window_id),
             WindowEvent::MouseInput { state, button, .. } => {
                 self.mouse_input(raw, state, button);
             }
@@ -229,10 +244,7 @@ impl ApplicationHandler<UserEvent> for App<'_> {
                     win: state.super_key(),
                 };
             }
-            WindowEvent::Focused(false) => {
-                self.shared.unlock_pointer(true);
-                self.dismiss_popup_focus(raw);
-            }
+            WindowEvent::Focused(active) => self.activation_changed(raw, active),
             WindowEvent::KeyboardInput { event, .. } => {
                 if event.state.is_pressed()
                     && matches!(
@@ -332,14 +344,7 @@ fn window_id_index(app: &App<'_>, window_id: winit::window::WindowId) -> Option<
 
 /// Runs the event loop until the windows close or the app quits.
 pub(crate) fn run(event_loop: EventLoop<UserEvent>, shared: Rc<Shared>) {
-    let mut app = App {
-        shared,
-        windows: HashMap::new(),
-        cursor: (0.0, 0.0),
-        modifiers: Modifiers::NONE,
-        double_click: ClickTracker::system(),
-        on_ready: None,
-    };
+    let mut app = App::new(shared, None);
     let _ = event_loop.run_app(&mut app);
 }
 
@@ -351,13 +356,6 @@ pub(crate) fn run_with(
     window: WindowId,
     on_ready: &mut dyn FnMut(),
 ) {
-    let mut app = App {
-        shared,
-        windows: HashMap::new(),
-        cursor: (0.0, 0.0),
-        modifiers: Modifiers::NONE,
-        double_click: ClickTracker::system(),
-        on_ready: Some((window.raw(), on_ready)),
-    };
+    let mut app = App::new(shared, Some((window.raw(), on_ready)));
     let _ = event_loop.run_app(&mut app);
 }

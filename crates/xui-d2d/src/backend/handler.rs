@@ -193,14 +193,16 @@ impl Shared {
                     self.unlock_window(window, true);
                     self.deactivating.set(true);
                     self.dismiss_popup_focus(window);
-                    self.deactivating.set(false);
                 }
                 let minimized = (msg.wparam >> 16) & 0xFFFF != 0;
-                self.deliver(
-                    window,
-                    WidgetId::NONE,
-                    &Event::Activate { active, minimized },
-                );
+                let event = Event::Activate { active, minimized };
+                self.deliver(window, WidgetId::NONE, &event);
+                // After the popup: whoever the focus went back to is told. The
+                // keys released while the window is inactive go elsewhere.
+                if let Some(holder) = self.focus_holder(window) {
+                    self.deliver(window, holder, &event);
+                }
+                self.deactivating.set(false);
                 None
             }
             WM_NCLBUTTONDOWN | WM_NCRBUTTONDOWN | WM_NCMBUTTONDOWN => {

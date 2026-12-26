@@ -19,6 +19,7 @@ mod clipboard;
 mod hit;
 mod native_surface;
 mod paint;
+mod presence;
 mod reduced_motion;
 mod tab;
 mod time;

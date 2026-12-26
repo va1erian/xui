@@ -109,6 +109,29 @@ fn leaving_the_editor_or_losing_the_focus_hides_the_underline() {
 }
 
 #[test]
+fn leaving_or_deactivating_the_window_hides_the_underline() {
+    with_mapped("one two", |stage, fixture| {
+        fixture.editor.focus();
+        let lost = Event::Activate {
+            active: false,
+            minimized: false,
+        };
+        for event in [Event::MouseLeave, lost] {
+            hover(stage, fixture.cell(stage, 0, 0), CTRL);
+            assert_eq!(underlined(stage, fixture, 0), [0, 1, 2]);
+            stage.inject(event);
+            assert_eq!(underlined(stage, fixture, 0), NONE, "{event:?}");
+        }
+        // Ctrl was released elsewhere: coming back does not bring it back.
+        stage.inject(Event::Activate {
+            active: true,
+            minimized: false,
+        });
+        assert_eq!(underlined(stage, fixture, 0), NONE);
+    });
+}
+
+#[test]
 fn the_underline_follows_text_that_changes_under_the_pointer() {
     with_mapped("one two", |stage, fixture| {
         hover(stage, fixture.cell(stage, 0, 0), CTRL);

@@ -33,6 +33,8 @@ mod window;
 
 #[cfg(test)]
 mod input_tests;
+#[cfg(test)]
+mod presence_tests;
 
 use pane::Pane;
 use scene::Scene;

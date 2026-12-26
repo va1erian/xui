@@ -104,7 +104,8 @@ impl App<'_> {
                 let (x, y) = to_parent((position.x, position.y), origin);
                 self.cursor_moved(raw, x, y);
             }
-            WindowEvent::CursorLeft { .. } => self.apply_cursor(raw, None),
+            WindowEvent::CursorEntered { .. } => self.pointer_entered(raw, window_id),
+            WindowEvent::CursorLeft { .. } => self.pointer_left(raw, window_id),
             WindowEvent::MouseInput { state, button, .. } => self.mouse_input(raw, state, button),
             WindowEvent::MouseWheel { delta, .. } => self.mouse_wheel(raw, delta),
             _ => {}

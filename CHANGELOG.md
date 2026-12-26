@@ -4,6 +4,12 @@
 
 ### Added
 
+- **The focused widget hears the window's activation.** `Event::Activate` goes
+  to the window and then to the node with the keyboard focus, which keeps it, so
+  a widget that follows a held key can forget it: its release may go to
+  another window. It used to go to the window only, and only on `D2dBackend`;
+  the canvas backends send it now too, and `OffscreenBackend::inject` delivers
+  it the same way.
 - **Code editor gutter clicks.** `Editor::on_gutter_click` reports a left press
   on the line-number gutter as a zero-based line, for example to toggle a
   breakpoint. With it set, such a press focuses the editor without moving the
@@ -16,8 +22,9 @@
   for example to go to a definition or open a context menu. A reported press
   focuses the editor without moving the caret or selection; without a mapper,
   nothing changes. With a Ctrl+click mapper, the symbol under the pointer is
-  underlined (`EditorTheme::link`) while Ctrl is held. The notepad example uses
-  both.
+  underlined (`EditorTheme::link`) while Ctrl is held, until the pointer leaves
+  or the window is deactivated while the editor has the focus. The notepad
+  example uses both.
 - **The canvas backend reports the Ctrl key.** Pressing or releasing it alone
   now raises `KeyDown`/`KeyUp` with `Key::CONTROL`, as Direct2D does.
 - **Dockable panels.** `dock_area(center)` with `dock_panel(key, title,
@@ -227,6 +234,11 @@
 
 ### Fixed
 
+- **A hover ends when the pointer leaves the window** on `WinitBackend`: the
+  node under it gets `MouseLeave`, as on `D2dBackend`. During a capture it waits
+  for the release, so a drag still survives leaving the window. A `MouseLeave`
+  passed to `OffscreenBackend::inject` means the same; it went to the focused
+  node before.
 - **Code editor clicks after a stale scroll offset.** After a smaller font or a
   shorter text left the view scrolled past the end (`set_options`,
   `insert_text`), the painter and the mouse disagreed about the first visible

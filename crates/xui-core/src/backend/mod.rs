@@ -120,6 +120,7 @@ pub trait Backend {
     ///
     /// Window-level events that belong to no node (close, timers, DPI and
     /// display changes, activation, wake) target [`WidgetId::NONE`].
+    /// [`Event::Activate`] then goes to the node with the keyboard focus too.
     fn set_event_sink(&self, window: WindowId, sink: Rc<dyn WidgetHost>);
 
     /// Creates a top-level window.

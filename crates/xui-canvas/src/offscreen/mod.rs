@@ -54,6 +54,8 @@ struct OffscreenWindow {
     gl: GlContent,
     /// The node the pointer is over, so a move to another tells it it left.
     hover: Option<WidgetId>,
+    /// Whether the pointer left the window and has not moved in it since.
+    pointer_outside: bool,
     /// The last icon the app set with `Backend::set_window_icon`.
     icon: Option<WindowIcon>,
 }
@@ -204,6 +206,7 @@ impl OffscreenBackend {
                 height: height as i32,
                 gl: GlContent::new(),
                 hover: None,
+                pointer_outside: false,
                 icon: None,
             },
         );
