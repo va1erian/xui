@@ -6,7 +6,9 @@
 use xui_core::Color;
 use xui_core::backend::Canvas;
 use xui_core::geometry::{Point, Rect};
+use xui_core::units::Dip;
 
+use crate::events::link_range;
 use crate::markers::MarkerKind;
 use crate::metrics::Viewport;
 use crate::state::EditorState;
@@ -182,4 +184,33 @@ pub(super) fn paint_squiggles(
         }
     }
     canvas.pop_clip();
+}
+
+/// The underline of the symbol a Ctrl+click would report, while Ctrl is held
+/// over it.
+pub(super) fn paint_link(
+    canvas: &mut dyn Canvas,
+    state: &EditorState,
+    theme: &EditorTheme,
+    viewport: &Viewport,
+    first_line: usize,
+) {
+    let dpi = canvas.dpi();
+    let Some((start, end)) = link_range(state, viewport, dpi) else {
+        return;
+    };
+    let (text, metrics) = (viewport.text, viewport.metrics);
+    let line = state.buffer.line_of_char(start);
+    let line_start = state.buffer.line_start(line);
+    let line_text = state.buffer.line_string(line);
+    let x_of = |position: usize| {
+        let col = display_col(&line_text, position - line_start, state.options.tab_width);
+        metrics.x_of_col(text, col, state.view.first_col)
+    };
+    let thickness = Dip(1.0).to_px(dpi).value().max(1);
+    let bottom = metrics.y_of_line(text, line, first_line) + metrics.line_height - 1;
+    let underline = Rect::new(x_of(start), bottom - thickness, x_of(end), bottom);
+    if let Some(underline) = intersect(underline, text) {
+        canvas.fill_rect(underline, theme.link);
+    }
 }

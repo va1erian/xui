@@ -38,6 +38,13 @@
 //! line it is on, so an app can toggle a breakpoint and show it with a
 //! [`MarkerKind::Breakpoint`] marker through [`Editor::set_markers`].
 //!
+//! # Symbol clicks
+//!
+//! [`Editor::on_symbol_ctrl_click`] and [`Editor::on_symbol_right_click`] map a
+//! click on an identifier to the [`Symbol`] under the pointer, so an app can go
+//! to a definition or open a context menu. With the first set, the symbol under
+//! the pointer is underlined while Ctrl is held.
+//!
 //! # Completion
 //!
 //! The editor has a language-agnostic completion popup; the host supplies the
@@ -122,6 +129,7 @@ pub mod platform;
 mod popup;
 pub mod search;
 mod state;
+pub mod symbol;
 mod text;
 pub mod theme;
 pub mod view;
@@ -136,6 +144,7 @@ pub use markers::{Marker, MarkerKind};
 pub use options::{FontConfig, Options};
 pub use platform::Clipboard;
 pub use search::SearchState;
+pub use symbol::Symbol;
 pub use theme::EditorTheme;
 pub use view::View;
 

@@ -21,6 +21,10 @@ pub(super) fn key_down<M: 'static>(
     ctrl: bool,
     shift: bool,
 ) -> Option<Outcome> {
+    // Not an editing key, so tapping it does not split a typing run's undo step.
+    if key == Key::CONTROL {
+        return None;
+    }
     // An open completion popup (and Ctrl+Space) takes its keys first.
     if let Some(outcome) = completing::intercept_key(state, key, ctrl, shift) {
         finish_edit(state, ui, id);

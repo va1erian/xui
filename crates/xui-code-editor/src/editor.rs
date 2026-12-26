@@ -4,9 +4,9 @@
 //! and an event mapper.
 //!
 //! The widget owns a [`Control`], the shared [`EditorState`] and the app's
-//! `on_change` and `on_gutter_click` mappers. Everything the app configures
-//! goes through this type; the pure buffer, view and edit rules live in their
-//! own modules.
+//! `on_change`, `on_gutter_click` and symbol click mappers. Everything the app
+//! configures goes through this type; the pure buffer, view and edit rules live
+//! in their own modules.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -26,8 +26,11 @@ mod commands;
 mod content;
 mod plugins;
 mod searching;
+mod symbols;
 #[cfg(test)]
 mod tests;
+
+use symbols::SymbolMappers;
 
 /// How often the caret blinks, in milliseconds.
 const BLINK_MS: u32 = 500;
@@ -53,6 +56,7 @@ pub struct Editor<M: 'static> {
     state: Rc<RefCell<EditorState>>,
     on_change: Rc<RefCell<Option<ChangeMapper<M>>>>,
     on_gutter_click: Rc<RefCell<Option<GutterMapper<M>>>>,
+    symbols: Rc<SymbolMappers<M>>,
 }
 
 impl<M: 'static> Editor<M> {
@@ -74,6 +78,7 @@ impl<M: 'static> Editor<M> {
         let on_change: Rc<RefCell<Option<ChangeMapper<M>>>> = Rc::new(RefCell::new(None));
 
         let on_gutter_click: Rc<RefCell<Option<GutterMapper<M>>>> = Rc::new(RefCell::new(None));
+        let symbols = Rc::new(SymbolMappers::new());
 
         {
             let state = Rc::clone(&state);
@@ -89,6 +94,7 @@ impl<M: 'static> Editor<M> {
             let state = Rc::clone(&state);
             let on_change = Rc::clone(&on_change);
             let on_gutter_click = Rc::clone(&on_gutter_click);
+            let symbols = Rc::clone(&symbols);
             let ui = ui.clone();
             let id = control.id();
             control.on_events(move |event| {
@@ -108,6 +114,7 @@ impl<M: 'static> Editor<M> {
                         Effect::Focus => ui.focus(id),
                         Effect::Capture => ui.set_capture(id),
                         Effect::ReleaseCapture => ui.release_capture(),
+                        Effect::Cursor(cursor) => ui.set_cursor(id, cursor),
                     }
                 }
                 let outcome = outcome?;
@@ -115,6 +122,9 @@ impl<M: 'static> Editor<M> {
                 if let Some(line) = outcome.gutter_line {
                     let mapper = on_gutter_click.borrow();
                     return mapper.as_ref().and_then(|mapper| mapper(line));
+                }
+                if let Some(press) = outcome.symbol {
+                    return symbols.raise(&state, press);
                 }
                 if outcome.changed {
                     let text = state.borrow().buffer.text();
@@ -149,6 +159,7 @@ impl<M: 'static> Editor<M> {
             state,
             on_change,
             on_gutter_click,
+            symbols,
         })
     }
 

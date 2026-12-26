@@ -91,7 +91,7 @@ pub fn build(ui: &Ui<Msg>) -> Result<Notepad> {
         let dialog_open = Rc::clone(&dialog_open);
         let find_open = Rc::clone(&find_open);
         ui.on_key(move |key, modifiers| {
-            crate::app::shortcut(key, modifiers, &dialog_open, &find_open)
+            crate::shortcuts::shortcut(key, modifiers, &dialog_open, &find_open)
         });
     }
 
@@ -102,6 +102,7 @@ pub fn build(ui: &Ui<Msg>) -> Result<Notepad> {
         status_bar(&["Ln 1, Col 1", "Sel 0", "LF", "Saved"]).bind(&status),
     )))?;
     find_bar.set_visible(ui, false);
+    let symbol_menu = crate::commands::build_symbol_menu(ui);
 
     let editor = editor_pane.get();
     editor.focus();
@@ -117,6 +118,8 @@ pub fn build(ui: &Ui<Msg>) -> Result<Notepad> {
         save_dialog,
         confirm,
         message,
+        symbol_menu,
+        menu_symbol: None,
         pending: crate::app::Pending::None,
         dialog_open,
         find_open,
@@ -135,7 +138,9 @@ fn editor(ui: &Ui<Msg>) -> Result<Editor<Msg>> {
     };
     Ok(Editor::with_options(ui, Rect::default(), options)?
         .on_change(|_text| Some(Msg::Edited))
-        .on_gutter_click(|line| Some(Msg::ToggleBreakpoint(line))))
+        .on_gutter_click(|line| Some(Msg::ToggleBreakpoint(line)))
+        .on_symbol_ctrl_click(|symbol| Some(Msg::GoToFirstUse(symbol)))
+        .on_symbol_right_click(|symbol, at| Some(Msg::SymbolMenu(symbol, at))))
 }
 
 /// The File and Edit menu bar.

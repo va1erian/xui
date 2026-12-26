@@ -8,11 +8,13 @@
 //! atomic save is one write plus a rename, so the pause is bounded and a worker
 //! thread would add cross-thread state for no gain.
 //!
-//! The editing commands and the find/replace session live in `edit` and `find`;
-//! this module owns the file commands, the dialogs and the status readout.
+//! The editing commands, the find/replace session and the symbol clicks live in
+//! `edit`, `find` and `symbol`; this module owns the file commands, the dialogs
+//! and the status readout.
 
 mod edit;
 mod find;
+mod symbol;
 #[cfg(test)]
 mod tests;
 
@@ -27,6 +29,7 @@ use crate::app::{After, Msg, Notepad, Pending};
 
 pub use edit::{copy, cut, paste, redo, select_all, undo};
 pub use find::{close_find, find_refresh, find_step, replace_all, replace_current, show_find};
+pub use symbol::{build_symbol_menu, go_to_first_use, menu_find, menu_first_use, symbol_menu};
 
 /// The editor's text changed: refresh the title, status and find matches.
 pub fn edited(app: &mut Notepad, ui: &mut Ui<Msg>) {

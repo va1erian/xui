@@ -11,8 +11,11 @@ use std::time::{Duration, Instant};
 
 use std::rc::Rc;
 
+use xui_core::backend::Cursor;
+
 use crate::buffer::Buffer;
 use crate::completion::{Completer, Popup};
+use crate::events::Link;
 use crate::lexer::{HighlightCache, Highlighter, PlainText};
 use crate::markers::Marker;
 use crate::options::Options;
@@ -87,6 +90,8 @@ pub(crate) enum Effect {
     Capture,
     /// `Ui::release_capture`.
     ReleaseCapture,
+    /// `Ui::set_cursor` on the editor.
+    Cursor(Cursor),
 }
 
 /// Everything the editor reads on paint and writes on input.
@@ -105,6 +110,14 @@ pub(crate) struct EditorState {
     pub(crate) focused: bool,
     /// Whether the app maps gutter presses, which then leave the caret alone.
     pub(crate) gutter_clicks: bool,
+    /// Whether the app maps Ctrl+clicks on a symbol, which then leave the caret
+    /// alone.
+    pub(crate) symbol_ctrl_clicks: bool,
+    /// Whether the app maps right clicks on a symbol; the editor ignores right
+    /// presses otherwise.
+    pub(crate) symbol_right_clicks: bool,
+    /// The pointer and keys behind the Ctrl+click link.
+    pub(crate) link: Link,
     /// Whether a form editor has selected the widget, so its painter draws an
     /// outline (the designer's selection).
     pub(crate) selected: bool,
@@ -157,6 +170,9 @@ impl EditorState {
             markers: Vec::new(),
             focused: false,
             gutter_clicks: false,
+            symbol_ctrl_clicks: false,
+            symbol_right_clicks: false,
+            link: Link::default(),
             selected: false,
             blink_on: true,
             clipboard,
