@@ -111,6 +111,8 @@ pub enum Lucide {
     Brush,
     /// The `bug` outline.
     Bug,
+    /// The `camera` outline.
+    Camera,
     /// The `check` outline.
     Check,
     /// The `chevron-down` outline.
@@ -143,6 +145,8 @@ pub enum Lucide {
     Download,
     /// The `ellipsis` outline.
     Ellipsis,
+    /// The `eraser` outline.
+    Eraser,
     /// The `external-link` outline.
     ExternalLink,
     /// The `eye-off` outline.
@@ -225,6 +229,8 @@ pub enum Lucide {
     Pause,
     /// The `pencil` outline.
     Pencil,
+    /// The `pipette` outline.
+    Pipette,
     /// The `play` outline.
     Play,
     /// The `plus` outline.
@@ -335,6 +341,7 @@ impl Lucide {
         Lucide::Box,
         Lucide::Brush,
         Lucide::Bug,
+        Lucide::Camera,
         Lucide::Check,
         Lucide::ChevronDown,
         Lucide::ChevronLeft,
@@ -351,6 +358,7 @@ impl Lucide {
         Lucide::DoorOpen,
         Lucide::Download,
         Lucide::Ellipsis,
+        Lucide::Eraser,
         Lucide::ExternalLink,
         Lucide::EyeOff,
         Lucide::Eye,
@@ -392,6 +400,7 @@ impl Lucide {
         Lucide::PaintBucket,
         Lucide::Pause,
         Lucide::Pencil,
+        Lucide::Pipette,
         Lucide::Play,
         Lucide::Plus,
         Lucide::Printer,
