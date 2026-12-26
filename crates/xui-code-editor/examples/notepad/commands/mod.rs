@@ -13,10 +13,13 @@
 
 mod edit;
 mod find;
+#[cfg(test)]
+mod tests;
 
 use std::path::{Path, PathBuf};
 
 use xui_code_editor::document::Document;
+use xui_code_editor::{Marker, MarkerKind};
 use xui_core::app::Ui;
 use xui_core::widget::DialogAction;
 
@@ -164,6 +167,7 @@ pub fn open_path(app: &mut Notepad, ui: &mut Ui<Msg>, path: PathBuf) {
         Ok((document, text)) => {
             app.document = document;
             app.editor.set_text(&text);
+            clear_breakpoints(app);
             clear_find(app, ui);
             app.editor.focus();
             refresh(app, ui);
@@ -182,9 +186,36 @@ pub fn open_path(app: &mut Notepad, ui: &mut Ui<Msg>, path: PathBuf) {
 fn untitled(app: &mut Notepad, ui: &mut Ui<Msg>) {
     app.document = Document::untitled();
     app.editor.set_text("");
+    clear_breakpoints(app);
     clear_find(app, ui);
     app.editor.focus();
     refresh(app, ui);
+}
+
+/// Adds a breakpoint on the zero-based `line`, or removes the one there.
+pub fn toggle_breakpoint(app: &mut Notepad, line: usize) {
+    match app.breakpoints.iter().position(|&at| at == line) {
+        Some(index) => {
+            app.breakpoints.remove(index);
+        }
+        None => app.breakpoints.push(line),
+    }
+    show_breakpoints(app);
+}
+
+/// Forgets the breakpoints of the document being replaced.
+fn clear_breakpoints(app: &mut Notepad) {
+    app.breakpoints.clear();
+    show_breakpoints(app);
+}
+
+/// Draws the breakpoints in the editor's gutter.
+fn show_breakpoints(app: &Notepad) {
+    let markers = app
+        .breakpoints
+        .iter()
+        .map(|&line| Marker::line(line, MarkerKind::Breakpoint));
+    app.editor.set_markers(markers.collect());
 }
 
 /// Ask for a path to open through the portable picker.

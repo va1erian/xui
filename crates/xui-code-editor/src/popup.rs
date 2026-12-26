@@ -61,10 +61,7 @@ impl Layout {
         let buffer = &state.buffer;
         let caret = state.view.caret.min(buffer.len_chars());
         let line = buffer.line_of_char(caret);
-        let first_line = state
-            .view
-            .first_line
-            .min(buffer.line_count().saturating_sub(1));
+        let first_line = viewport.first_line(state.view.first_line, buffer.line_count());
         if line < first_line || line >= first_line + viewport.visible_lines {
             return None;
         }

@@ -39,12 +39,10 @@ pub(super) fn wheel<M: 'static>(
             max,
         );
     } else {
-        let max = state
-            .buffer
-            .line_count()
-            .saturating_sub(layout.visible_lines);
+        let line_count = state.buffer.line_count();
+        let max = layout.max_first_line(line_count);
         state.view.first_line = wheel_scroll(
-            state.view.first_line,
+            layout.first_line(state.view.first_line, line_count),
             &mut state.wheel_rows_rest,
             delta,
             WHEEL_ROWS,

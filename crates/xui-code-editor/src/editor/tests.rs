@@ -3,6 +3,8 @@
 //! Tests of the widget: its node, painting, pointer mapping and highlighter.
 
 mod commands;
+mod drawn;
+mod gutter;
 
 use crate::markers::{Marker, MarkerKind};
 use crate::options::Options;

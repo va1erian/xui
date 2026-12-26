@@ -4,8 +4,9 @@
 //! and an event mapper.
 //!
 //! The widget owns a [`Control`], the shared [`EditorState`] and the app's
-//! `on_change` mapper. Everything the app configures goes through this type;
-//! the pure buffer, view and edit rules live in their own modules.
+//! `on_change` and `on_gutter_click` mappers. Everything the app configures
+//! goes through this type; the pure buffer, view and edit rules live in their
+//! own modules.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -34,6 +35,9 @@ const BLINK_MS: u32 = 500;
 /// Maps the new text to an optional app message.
 type ChangeMapper<M> = Box<dyn Fn(&str) -> Option<M>>;
 
+/// Maps a clicked zero-based line to an optional app message.
+type GutterMapper<M> = Box<dyn Fn(usize) -> Option<M>>;
+
 /// The node the editor asks the backend for. It takes Tab itself (to indent
 /// and to accept a completion), so a backend that moves focus on Tab must
 /// deliver the key to it.
@@ -48,6 +52,7 @@ pub struct Editor<M: 'static> {
     control: xui_core::widget::Control<M>,
     state: Rc<RefCell<EditorState>>,
     on_change: Rc<RefCell<Option<ChangeMapper<M>>>>,
+    on_gutter_click: Rc<RefCell<Option<GutterMapper<M>>>>,
 }
 
 impl<M: 'static> Editor<M> {
@@ -68,6 +73,8 @@ impl<M: 'static> Editor<M> {
         )));
         let on_change: Rc<RefCell<Option<ChangeMapper<M>>>> = Rc::new(RefCell::new(None));
 
+        let on_gutter_click: Rc<RefCell<Option<GutterMapper<M>>>> = Rc::new(RefCell::new(None));
+
         {
             let state = Rc::clone(&state);
             let theme = ui.theme_handle();
@@ -81,6 +88,7 @@ impl<M: 'static> Editor<M> {
         {
             let state = Rc::clone(&state);
             let on_change = Rc::clone(&on_change);
+            let on_gutter_click = Rc::clone(&on_gutter_click);
             let ui = ui.clone();
             let id = control.id();
             control.on_events(move |event| {
@@ -104,6 +112,10 @@ impl<M: 'static> Editor<M> {
                 }
                 let outcome = outcome?;
                 ui.invalidate(id);
+                if let Some(line) = outcome.gutter_line {
+                    let mapper = on_gutter_click.borrow();
+                    return mapper.as_ref().and_then(|mapper| mapper(line));
+                }
                 if outcome.changed {
                     let text = state.borrow().buffer.text();
                     let mapper = on_change.borrow();
@@ -136,6 +148,7 @@ impl<M: 'static> Editor<M> {
             control,
             state,
             on_change,
+            on_gutter_click,
         })
     }
 
@@ -143,6 +156,26 @@ impl<M: 'static> Editor<M> {
     /// to raise it, or `None` to ignore the change; it receives the new text.
     pub fn on_change(self, mapper: impl Fn(&str) -> Option<M> + 'static) -> Editor<M> {
         *self.on_change.borrow_mut() = Some(Box::new(mapper));
+        self
+    }
+
+    /// Maps a left press on the line-number gutter to the app's message, for
+    /// example to toggle a breakpoint. The closure receives the zero-based
+    /// line, as [`Marker::line`](crate::Marker) counts; presses below the last
+    /// line, or in the strip under the last whole line in view, are not
+    /// reported.
+    ///
+    /// With a mapper set, a gutter press focuses the editor but leaves the
+    /// caret and selection alone, and each press of a double click counts. A
+    /// press in the corner under the gutter, beside the horizontal scrollbar,
+    /// reports nothing and leaves them alone too.
+    /// Without one, a gutter press places the caret.
+    ///
+    /// The closure may call back into this editor, for instance
+    /// [`Editor::set_markers`] to show the breakpoint.
+    pub fn on_gutter_click(self, mapper: impl Fn(usize) -> Option<M> + 'static) -> Editor<M> {
+        self.state.borrow_mut().gutter_clicks = true;
+        *self.on_gutter_click.borrow_mut() = Some(Box::new(mapper));
         self
     }
 

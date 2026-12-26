@@ -1,9 +1,11 @@
 #![forbid(unsafe_code)]
 
-//! Left presses and drags: caret placement, word and line selection.
+//! Left presses and drags: caret placement, word and line selection, and
+//! gutter presses.
 
 use xui_core::app::Ui;
 use xui_core::backend::WidgetId;
+use xui_core::geometry::Point;
 
 use crate::completing;
 use crate::metrics::Viewport;
@@ -11,7 +13,7 @@ use crate::state::{EditorState, Effect};
 use crate::text::char_col_for_display;
 use crate::view::word_range_at;
 
-use super::scrolling::{clamped_first_line, scrollbar_down, scrollbar_move};
+use super::scrolling::{scrollbar_down, scrollbar_move};
 use super::{Outcome, ensure_visible, finish_edit, viewport};
 
 /// Gives a left press to the completion popup when it is open: a click on a
@@ -28,9 +30,9 @@ pub(super) fn press_popup<M: 'static>(
     Some(outcome)
 }
 
-/// Handles a left-button press: caret placement, word/line selection or a
-/// scrollbar drag. `forced_count` overrides the tracked click run when a
-/// backend reports a double click as its own event.
+/// Handles a left-button press: a gutter press, caret placement, word/line
+/// selection or a scrollbar drag. `forced_count` overrides the tracked click run
+/// when a backend reports a double click as its own event.
 pub(super) fn mouse_press<M: 'static>(
     state: &mut EditorState,
     ui: &Ui<M>,
@@ -43,7 +45,18 @@ pub(super) fn mouse_press<M: 'static>(
     state.effects.push(Effect::Focus);
     state.focused = true;
     let layout = viewport(ui, id, state);
-    let first_line = clamped_first_line(state, &layout);
+    let first_line = layout.first_line(state.view.first_line, state.buffer.line_count());
+    // The whole column is the gutter's, including the corner beside the
+    // horizontal scrollbar, which would otherwise move the caret.
+    if state.gutter_clicks && x < layout.gutter.right {
+        let on_gutter = layout.gutter.contains(Point::new(x, y));
+        return Outcome {
+            gutter_line: on_gutter
+                .then(|| line_under(state, &layout, first_line, y))
+                .flatten(),
+            ..Outcome::default()
+        };
+    }
     if scrollbar_down(state, ui, &layout, first_line, x, y) {
         return Outcome::default();
     }
@@ -105,7 +118,7 @@ pub(super) fn mouse_move<M: 'static>(
     y: i32,
 ) -> Outcome {
     let layout = viewport(ui, id, state);
-    let first_line = clamped_first_line(state, &layout);
+    let first_line = layout.first_line(state.view.first_line, state.buffer.line_count());
     if scrollbar_move(state, ui, id, &layout, first_line, x, y) {
         return Outcome::default();
     }
@@ -118,6 +131,15 @@ pub(super) fn mouse_move<M: 'static>(
         ensure_visible(state, ui, id);
     }
     Outcome::default()
+}
+
+/// The line drawn at `y`: `None` below the last line of the text, and in the
+/// strip under the last whole line that fits, where nothing is drawn.
+fn line_under(state: &EditorState, layout: &Viewport, first_line: usize, y: i32) -> Option<usize> {
+    let row = (y - layout.text.top) / layout.metrics.line_height;
+    let row = usize::try_from(row).ok()?;
+    let line = first_line + row;
+    (row < layout.visible_lines && line < state.buffer.line_count()).then_some(line)
 }
 
 /// The buffer position at a point.

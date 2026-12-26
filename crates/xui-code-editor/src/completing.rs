@@ -176,6 +176,7 @@ pub(crate) fn accept(state: &mut EditorState) -> Outcome {
     state.view.goal_col = None;
     Outcome {
         changed: state.buffer.revision() != revision,
+        ..Outcome::default()
     }
 }
 
