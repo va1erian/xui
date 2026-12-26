@@ -4,7 +4,9 @@
 //! it: the pointer leaving a node tells that node (`MouseLeave`), a press moves
 //! the keyboard focus to the node it lands on (`KillFocus` to the old holder,
 //! `SetFocus` to the new one; a press on bare window takes it from a popup),
-//! and `Backend::focus` does the same, so a test sees the focus rings, carets
+//! `Event::MouseLeave` and `Event::Activate` stand for the pointer leaving the
+//! window and the window's activation changing, and `Backend::focus` moves the
+//! focus as a press does, so a test sees the focus rings, carets
 //! and hover states of a real session.
 
 use xui_core::backend::{Event, WidgetId, WindowId};
@@ -106,19 +108,30 @@ impl OffscreenBackend {
 
     /// The pointer is now over `target` (or over nothing): the node it was
     /// over before is told it left.
-    fn set_hover(&self, window: WindowId, target: Option<WidgetId>) {
+    /// Returns whether that node consumed it.
+    fn set_hover(&self, window: WindowId, target: Option<WidgetId>) -> bool {
         let previous = self
             .windows
             .borrow_mut()
             .get_mut(&window.raw())
             .and_then(|entry| std::mem::replace(&mut entry.hover, target));
         let Some(previous) = previous.filter(|previous| Some(*previous) != target) else {
-            return;
+            return false;
         };
         let exists = self.nodes.borrow().contains(previous);
-        if exists {
-            self.deliver(window, previous, &Event::MouseLeave);
+        exists && self.deliver(window, previous, &Event::MouseLeave)
+    }
+
+    /// The window was activated or deactivated: the window is told, then the
+    /// node that has the focus, once a popup that held it is dismissed.
+    fn activation_changed(&self, window: WindowId, event: &Event) -> bool {
+        if matches!(event, Event::Activate { active: false, .. }) {
+            self.dismiss_popup_focus(window);
         }
+        let handled = self.deliver(window, WidgetId::NONE, event);
+        let holder = (*self.focused.borrow())
+            .filter(|holder| self.nodes.borrow().window_of(*holder) == Some(window));
+        holder.is_some_and(|holder| self.deliver(window, holder, event)) || handled
     }
 
     /// Delivers `event` as a window system would, returning whether it was
@@ -130,18 +143,23 @@ impl OffscreenBackend {
     /// (`MouseLeave`), and a press first moves the keyboard focus to the node
     /// it lands on (`KillFocus`, `SetFocus`), as the windowed backend does. A
     /// positionless input event (a key or a character) goes to the focused
-    /// node in `window`, if any. Any other positionless event (`Frame`, `Timer`,
+    /// node in `window`, if any. `MouseLeave` is the pointer leaving the window:
+    /// the node under it is told, unless a node holds the capture. `Activate`
+    /// goes to the window and to its focused node, and a deactivation dismisses
+    /// a popup that holds the focus. Any other positionless event (`Frame`, `Timer`,
     /// `Wake`, `Close`, `Resize`, ...) is about the window, not a node: it goes
     /// to the window (`WidgetId::NONE`) whatever has the focus, as the windowed
     /// backend delivers it.
     pub fn inject(&self, window: WindowId, event: Event) -> bool {
-        let Some((x, y)) = event.position() else {
-            if event.is_input() {
-                return self.inject_to_focus(window, &event);
-            }
-            return self.deliver(window, WidgetId::NONE, &event);
-        };
         let captured = *self.captured.borrow();
+        let Some((x, y)) = event.position() else {
+            return match event {
+                Event::MouseLeave => captured.is_none() && self.set_hover(window, None),
+                Event::Activate { .. } => self.activation_changed(window, &event),
+                _ if event.is_input() => self.inject_to_focus(window, &event),
+                _ => self.deliver(window, WidgetId::NONE, &event),
+            };
+        };
         let target = match captured {
             Some(id) => {
                 let nodes = self.nodes.borrow();

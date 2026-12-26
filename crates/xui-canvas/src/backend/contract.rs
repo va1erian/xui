@@ -43,20 +43,19 @@ impl Backend for WinitBackend {
     fn quit(&self, code: i32) {
         self.shared.exit_code.set(code);
         self.shared.quit.set(true);
-        let _ = self
-            .shared
-            .proxy
-            .send_event(UserEvent::Wake(WindowId::from_raw(0)));
+        self.shared.post(UserEvent::Wake(WindowId::from_raw(0)));
     }
 
     fn wake(&self, window: WindowId) {
-        let _ = self.shared.proxy.send_event(UserEvent::Wake(window));
+        self.shared.post(UserEvent::Wake(window));
     }
 
     fn waker(&self, window: WindowId) -> Waker {
         let proxy = self.shared.proxy.clone();
         Box::new(move || {
-            let _ = proxy.send_event(UserEvent::Wake(window));
+            if let Some(proxy) = &proxy {
+                let _ = proxy.send_event(UserEvent::Wake(window));
+            }
         })
     }
 

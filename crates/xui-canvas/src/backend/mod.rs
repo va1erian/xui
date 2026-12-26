@@ -133,6 +133,8 @@ pub(crate) struct WindowState {
     pub(crate) caption_inset: Dip,
     /// The node the pointer is over, so a `MouseLeave` can be sent on exit.
     pub(crate) hover: Option<WidgetId>,
+    /// Whether the pointer is in the window.
+    pub(crate) pointer: app::PointerPlace,
     /// The node with the keyboard focus.
     pub(crate) focused: Option<WidgetId>,
     /// The window-level GPU renderer, when the app installed one. Rendered
@@ -173,6 +175,7 @@ impl WindowState {
             resizable: spec.resizable,
             caption_inset: spec.caption_inset,
             hover: None,
+            pointer: app::PointerPlace::default(),
             focused: None,
             gl: None,
             gl_nodes: HashMap::new(),
@@ -205,7 +208,8 @@ pub(crate) struct Shared {
     pub(crate) next_window: Cell<u64>,
     pub(crate) next_widget: Cell<u64>,
     pub(crate) next_timer: Cell<usize>,
-    pub(crate) proxy: EventLoopProxy<UserEvent>,
+    /// Wakes the event loop; `None` only in a unit test, which has no loop.
+    pub(crate) proxy: Option<EventLoopProxy<UserEvent>>,
     pub(crate) exit_code: Cell<i32>,
     pub(crate) quit: Cell<bool>,
 }
@@ -287,6 +291,14 @@ impl Shared {
         }
     }
 
+    /// Has the event loop handle `event` when it next runs.
+    pub(crate) fn post(&self, event: UserEvent) {
+        if let Some(proxy) = &self.proxy {
+            // It fails only once the loop is gone, with nothing left to wake.
+            let _ = proxy.send_event(event);
+        }
+    }
+
     /// Requests a repaint of `window`.
     pub(crate) fn request_redraw(&self, window: WindowId) {
         if let Some(state) = self.windows.borrow().get(&window.raw())
@@ -319,6 +331,13 @@ impl WinitBackend {
             .build()
             .expect("the winit event loop is created once on the main thread");
         let proxy = event_loop.create_proxy();
+        WinitBackend::over(Some(event_loop), Some(proxy))
+    }
+
+    fn over(
+        event_loop: Option<EventLoop<UserEvent>>,
+        proxy: Option<EventLoopProxy<UserEvent>>,
+    ) -> WinitBackend {
         WinitBackend {
             shared: Rc::new(Shared {
                 windows: RefCell::new(HashMap::new()),
@@ -337,7 +356,7 @@ impl WinitBackend {
                 exit_code: Cell::new(0),
                 quit: Cell::new(false),
             }),
-            event_loop: RefCell::new(Some(event_loop)),
+            event_loop: RefCell::new(event_loop),
             text: OnceCell::new(),
         }
     }

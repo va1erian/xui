@@ -72,7 +72,8 @@ pub enum Event {
         /// Modifiers held.
         modifiers: Modifiers,
     },
-    /// The cursor left the widget.
+    /// The cursor left the widget, for another one or for outside the window. A
+    /// widget that holds the capture is not told while it does.
     MouseLeave,
     /// Relative pointer motion while the pointer is locked (see
     /// `Backend::set_pointer_lock`), in raw device pixels: not scaled by DPI
@@ -116,6 +117,14 @@ pub enum Event {
     /// The widget lost the keyboard focus.
     KillFocus,
     /// The window was activated or deactivated.
+    ///
+    /// A backend tells the window ([`WidgetId::NONE`](super::WidgetId::NONE)),
+    /// then the node that has the keyboard focus. That node keeps the focus, so
+    /// this is no `KillFocus`; but the keys held when the window is deactivated
+    /// are released unseen, so a widget that follows a held key forgets it here.
+    /// It invalidates itself if it looks different then: no backend repaints a
+    /// node for this event. A popup that held the focus was closed before, by
+    /// its `KillFocus`.
     Activate {
         /// Whether the window is now active.
         active: bool,
