@@ -102,6 +102,24 @@ pub fn word_range(line: &str, char_col: usize) -> (usize, usize) {
     (start, end)
 }
 
+/// The char range of the symbol drawn at display column `display_col` of
+/// `line`: an identifier, so a run of word characters not starting with a
+/// digit. `None` on anything else and past the end of the line.
+pub(crate) fn symbol_range(
+    line: &str,
+    display_col: usize,
+    tab_width: usize,
+) -> Option<(usize, usize)> {
+    let mut col = 0;
+    let (at, _) = line.chars().enumerate().find(|&(_, character)| {
+        col = advance(col, character, tab_width);
+        display_col < col
+    })?;
+    let (start, end) = word_range(line, at);
+    let first = line.chars().nth(start)?;
+    (is_word_char(first) && !first.is_numeric()).then_some((start, end))
+}
+
 /// The leading whitespace of `line`.
 pub fn leading_whitespace(line: &str) -> &str {
     let end = line
@@ -166,6 +184,34 @@ mod tests {
     #[test]
     fn word_range_handles_an_empty_line() {
         assert_eq!(word_range("", 0), (0, 0));
+    }
+
+    #[test]
+    fn symbol_range_is_the_identifier_in_the_cell() {
+        assert_eq!(symbol_range("a = foo_1;", 4, 4), Some((4, 9)));
+        assert_eq!(symbol_range("a = foo_1;", 8, 4), Some((4, 9)));
+        assert_eq!(symbol_range("caf\u{e9}(x)", 3, 4), Some((0, 4)));
+    }
+
+    #[test]
+    fn symbol_range_ignores_everything_else() {
+        for (line, col) in [
+            ("a = b", 1),
+            ("a = b", 2),
+            ("a = 12u8", 5),
+            ("ab", 2),
+            ("", 0),
+        ] {
+            assert_eq!(symbol_range(line, col, 4), None, "{line:?} at {col}");
+        }
+    }
+
+    #[test]
+    fn symbol_range_gives_a_tab_its_whole_width() {
+        for col in 0..4 {
+            assert_eq!(symbol_range("\tfoo", col, 4), None, "column {col}");
+        }
+        assert_eq!(symbol_range("\tfoo", 4, 4), Some((1, 4)));
     }
 
     #[test]

@@ -66,6 +66,8 @@ pub struct EditorTheme {
     pub function: Color,
     /// The fill behind a matched bracket pair.
     pub bracket_match: Color,
+    /// The underline of the symbol a Ctrl+click would report.
+    pub link: Color,
     /// The completion popup's background.
     pub popup_background: Color,
     /// The completion popup's border.
@@ -114,6 +116,7 @@ impl EditorTheme {
             punctuation: theme.text,
             function: theme.accent.lerp(theme.background, 0.2),
             bracket_match: theme.selection,
+            link: theme.accent,
             // The popup is a transient raised surface, like a menu.
             popup_background: theme.raised,
             popup_border: theme.input_border,

@@ -23,7 +23,9 @@ mod tests;
 mod text;
 
 use chrome::{paint_caret, paint_gutter, paint_scrollbars};
-use decorations::{paint_brackets, paint_marker_tints, paint_selection, paint_squiggles};
+use decorations::{
+    paint_brackets, paint_link, paint_marker_tints, paint_selection, paint_squiggles,
+};
 use text::paint_lines;
 
 /// Draws `state` into `canvas`.
@@ -126,6 +128,7 @@ fn paint_local(
     paint_brackets(canvas, state, theme, &viewport, first_line, last_line);
     paint_lines(canvas, state, theme, &viewport, first_line, last_line);
     paint_squiggles(canvas, state, theme, &viewport, first_line, last_line);
+    paint_link(canvas, state, theme, &viewport, first_line);
     paint_gutter(canvas, state, theme, &viewport, first_line, last_line);
     paint_caret(canvas, state, theme, &viewport, first_line, last_line);
 

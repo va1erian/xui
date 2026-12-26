@@ -5,6 +5,8 @@
 mod commands;
 mod drawn;
 mod gutter;
+mod link;
+mod symbols;
 
 use crate::markers::{Marker, MarkerKind};
 use crate::options::Options;

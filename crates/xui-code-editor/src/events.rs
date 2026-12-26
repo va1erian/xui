@@ -4,12 +4,12 @@
 //! scrolling and edits.
 //!
 //! The mapper is generic over the app's message type for the [`Ui`] it needs to
-//! measure, focus and repaint; the widget wraps it and raises `on_change`
-//! and `on_gutter_click`.
+//! measure, focus and repaint; the widget wraps it and raises `on_change`,
+//! `on_gutter_click` and the symbol click mappers.
 
 use xui_core::app::Ui;
 use xui_core::backend::{Event, WidgetId};
-use xui_core::geometry::Rect;
+use xui_core::geometry::{Point, Rect};
 use xui_core::message::MouseButton;
 
 use crate::completing;
@@ -18,16 +18,21 @@ use crate::metrics::{CELL_PROBE, Metrics, Viewport};
 use crate::state::{EditorState, Effect};
 
 mod keys;
+mod link;
 mod pointer;
 mod scrolling;
+mod symbol;
 #[cfg(test)]
 mod tests;
 mod wheel;
 
+pub(crate) use link::{Link, link_range};
 pub(crate) use scrolling::ensure_visible;
+pub(crate) use symbol::{Gesture, SymbolPress};
 
 use keys::key_down;
 use pointer::{mouse_move, mouse_press, press_popup};
+use symbol::{ctrl_press, right_press};
 use wheel::wheel;
 
 /// What an event did, so the widget knows which of the app's mappers to call.
@@ -37,6 +42,8 @@ pub(crate) struct Outcome {
     pub changed: bool,
     /// The line whose gutter was pressed, for `on_gutter_click`.
     pub gutter_line: Option<usize>,
+    /// The symbol that was pressed, for the symbol click mappers.
+    pub symbol: Option<SymbolPress>,
 }
 
 /// The metrics and viewport for the current bounds and buffer.
@@ -66,11 +73,12 @@ pub(crate) fn handle<M: 'static>(
     id: WidgetId,
     event: &Event,
 ) -> Option<Outcome> {
-    let outcome = dispatch(state, ui, id, event)?;
-    if outcome.changed {
+    let outcome = dispatch(state, ui, id, event);
+    if outcome.is_some_and(|outcome| outcome.changed) {
         state.sync_highlight();
     }
-    Some(outcome)
+    let link_changed = link::track(state, ui, id, event);
+    outcome.or_else(|| link_changed.then(Outcome::default))
 }
 
 /// Dispatches one event to the editor's input rules.
@@ -99,17 +107,31 @@ fn dispatch<M: 'static>(
             modifiers,
         } => Some(
             press_popup(state, ui, id, *x, *y)
+                .or_else(|| ctrl_press(state, ui, id, Point::new(*x, *y), *modifiers))
                 .unwrap_or_else(|| mouse_press(state, ui, id, *x, *y, modifiers.shift, None)),
         ),
         Event::MouseDoubleClick {
             x,
             y,
             button: MouseButton::Left,
-            ..
+            modifiers,
         } => Some(
             press_popup(state, ui, id, *x, *y)
+                .or_else(|| ctrl_press(state, ui, id, Point::new(*x, *y), *modifiers))
                 .unwrap_or_else(|| mouse_press(state, ui, id, *x, *y, false, Some(2))),
         ),
+        Event::MouseDown {
+            x,
+            y,
+            button: MouseButton::Right,
+            ..
+        }
+        | Event::MouseDoubleClick {
+            x,
+            y,
+            button: MouseButton::Right,
+            ..
+        } => right_press(state, ui, id, Point::new(*x, *y)),
         Event::MouseMove { x, y, .. } => Some(mouse_move(state, ui, id, *x, *y)),
         Event::MouseUp {
             button: MouseButton::Left,

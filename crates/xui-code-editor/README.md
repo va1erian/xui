@@ -72,6 +72,38 @@ caret, change the selection or start a drag, and both presses of a double click
 are reported; the corner under the gutter, beside the horizontal scrollbar,
 reports nothing. Without one, a gutter press places the caret.
 
+## Symbol clicks
+
+`Editor::on_symbol_ctrl_click` and `Editor::on_symbol_right_click` report a
+click on an identifier, so an IDE can go to its definition or open a context
+menu. The `Symbol` holds the identifier's text, its char range (as `select`
+takes it) and its zero-based line and column (as `goto` takes them); a right
+click also gives the pointer, in device pixels from the editor's top-left
+corner.
+
+```rust,ignore
+let editor = Editor::new(ui, bounds)?
+    .on_symbol_ctrl_click(|symbol| Some(Msg::GoToDefinition(symbol)))
+    .on_symbol_right_click(|symbol, at| Some(Msg::SymbolMenu(symbol, at)));
+
+// In `update`, for `Msg::SymbolMenu(symbol, at)`:
+let origin = ui.window_bounds(self.editor.id());
+self.menu.show_context(origin.left + at.x, origin.top + at.y);
+```
+
+A symbol is a run of letters, digits and underscores that does not start with a
+digit. The editor does not know the language, so keywords and words in comments
+or strings are reported too.
+
+A reported press focuses the editor but leaves the caret and the selection
+alone, and both presses of a double click are reported. Elsewhere, or with Shift
+or Alt held as well, a Ctrl+click stays an ordinary click, and a right click off
+a symbol reports nothing. Without a mapper, nothing changes.
+
+With `on_symbol_ctrl_click` set, the symbol under the pointer is underlined in
+`EditorTheme::link` and the pointer becomes a hand while Ctrl is held, so the
+user sees what a click would hit.
+
 ## Completion
 
 The popup is language-agnostic: implement `Completer` (or pass a closure) and
@@ -116,6 +148,8 @@ Features:
 * Find/replace bar with Next, Previous, Replace, Replace all, a Regex and a
   Match case check box, and a "3 of 17" or error label. Replace all is a single
   undo step.
+* Ctrl+click on a word selects its first use in the file; a right click on one
+  offers that and Find in a context menu.
 * Status bar: `Ln X, Col Y`, selection length, `LF`/`CRLF` and dirty state.
 * Unsaved changes are confirmed before New, Open, Quit and the window's close
   button; a failed open or save shows the error and changes nothing. Files are
