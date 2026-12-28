@@ -104,7 +104,7 @@ fn deactivation_goes_to_the_window_then_to_its_focused_node() {
 #[test]
 fn each_window_keeps_its_own_focus() {
     let backend = OffscreenBackend::new();
-    let mut open = || {
+    let open = || {
         let window = backend.open_window(&PlatformSpec::new("t")).unwrap();
         let spec = NodeSpec::new(NodeKind::Custom, Rect::new(0, 0, 50, 50));
         let node = backend.create(ParentRef::Window(window), &spec).unwrap();

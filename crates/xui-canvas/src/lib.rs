@@ -38,7 +38,11 @@ mod text;
 mod text_layout;
 #[cfg(all(feature = "web-backend", target_arch = "wasm32", target_os = "unknown"))]
 mod web;
-/// The part of the browser backend that needs no browser, for its tests.
+/// The parts of the browser backend that need no browser, for their tests.
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[path = "web/lock_state.rs"]
+mod web_lock_state;
+/// See `web_lock_state`.
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "web/translate.rs"]
 mod web_translate;

@@ -24,7 +24,7 @@ pub(super) struct PageWindow {
     /// The outermost element.
     pub(super) frame: HtmlElement,
     /// Its place in the pile of floating windows; the highest is on top.
-    over: Cell<u32>,
+    pub(super) over: Cell<u32>,
     /// What holds the canvas and the canvases of nodes.
     area: HtmlElement,
     pub(super) canvas: HtmlCanvasElement,

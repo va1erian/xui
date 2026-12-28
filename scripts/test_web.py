@@ -166,6 +166,22 @@ def windows(page: Page) -> None:
     typing_shows(page, "after the second window is closed")
 
 
+# Drags over the field with a finger and lets go outside of it. A palm that comes and
+# is refused meanwhile changes nothing.
+DRAG = """(palm) => {
+  const canvas = document.querySelector("canvas.xui-ui");
+  const send = (kind, id, x, y) => canvas.dispatchEvent(new PointerEvent(kind, {
+    pointerId: id, pointerType: "touch", isPrimary: id === 1, clientX: x, clientY: y,
+    bubbles: true, cancelable: true }));
+  send("pointerdown", 1, 24, 62);
+  send("pointermove", 1, 60, 62);
+  if (palm) for (const kind of ["pointerdown", "pointercancel", "pointerleave"])
+    send(kind, 2, 200, 200);
+  send("pointermove", 1, 110, 100);
+  send("pointerup", 1, 110, 100);
+}"""
+
+
 def touch(browser: Browser, url: str, problems: list[str]) -> None:
     """A finger drags a selection, and what is typed takes its place."""
     page = open_page(browser, url, problems, viewport=SIZE, has_touch=True)
@@ -181,6 +197,15 @@ def touch(browser: Browser, url: str, problems: list[str]) -> None:
     page.wait_for_timeout(100)
     assert page.screenshot(clip=field) != before, "a finger selects nothing"
     typing_shows(page, "after a touch")
+    selected = []
+    for palm in (False, True):
+        page.keyboard.press("Control+a")
+        page.keyboard.type("mmmmmmmmmm")
+        page.wait_for_timeout(600)
+        page.evaluate(DRAG, palm)
+        page.wait_for_timeout(100)
+        selected.append(page.screenshot(clip={**field, "width": 120}))
+    assert selected[0] == selected[1], "a palm ends the drag of a finger"
     page.context.close()
 
 

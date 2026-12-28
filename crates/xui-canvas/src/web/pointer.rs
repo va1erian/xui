@@ -57,14 +57,18 @@ pub(super) fn listen(page: &Rc<Page>, window: &Rc<PageWindow>) -> Vec<Listener> 
             press(page, window, event, count > 0 && count % 2 == 0);
         }),
         on("pointerup", up),
-        on("pointercancel", |page, _, _| {
-            page.inner.release_capture();
-            page.ask_for_frame();
+        on("pointercancel", |page, _, event| {
+            if !another(event) {
+                page.inner.release_capture();
+                page.ask_for_frame();
+            }
         }),
         on("mouseup", release),
         on("pointermove", movement),
-        on("pointerleave", |page, window, _| {
-            page.inject(window.id, Event::MouseLeave);
+        on("pointerleave", |page, window, event| {
+            if !another(event) {
+                page.inject(window.id, Event::MouseLeave);
+            }
         }),
         on("wheel", wheel),
         on("contextmenu", |_, _, event| event.prevent_default()),
@@ -101,7 +105,12 @@ fn grab(page: &Page, window: &PageWindow, event: &PointerEvent) {
     page.activate(Some(window.id.raw()));
 }
 
-/// `event` if it is of a finger or a pen, of which only the first one counts.
+/// Whether `event` is of a finger that came after the first, which alone counts.
+fn another(event: &MouseEvent) -> bool {
+    touch(event).is_some_and(|pointer| !pointer.is_primary())
+}
+
+/// `event` if it is of a finger or a pen.
 fn touch(event: &MouseEvent) -> Option<&PointerEvent> {
     let event = event.dyn_ref::<PointerEvent>()?;
     (event.pointer_type() != "mouse").then_some(event)
@@ -117,7 +126,7 @@ fn down(page: &Page, window: &PageWindow, event: &MouseEvent) {
     }
     // Then the browser makes no mouse events of it.
     event.prevent_default();
-    if !pointer.is_primary() {
+    if another(event) {
         return;
     }
     grab(page, window, pointer);
@@ -131,15 +140,12 @@ fn down(page: &Page, window: &PageWindow, event: &MouseEvent) {
 }
 
 fn up(page: &Page, window: &PageWindow, event: &MouseEvent) {
-    match touch(event) {
-        Some(pointer) if !pointer.is_primary() => {}
-        Some(_) => {
-            track(window, event);
-            release(page, window, event);
-        }
-        None => {
-            track(window, event);
-        }
+    if another(event) {
+        return;
+    }
+    track(window, event);
+    if touch(event).is_some() {
+        release(page, window, event);
     }
 }
 
@@ -194,7 +200,7 @@ fn release(page: &Page, window: &PageWindow, event: &MouseEvent) {
 }
 
 fn movement(page: &Page, window: &PageWindow, event: &MouseEvent) {
-    if touch(event).is_some_and(|pointer| !pointer.is_primary()) {
+    if another(event) {
         return;
     }
     if let Some(locked) = page.lock.holder() {

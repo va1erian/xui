@@ -32,6 +32,7 @@ mod dom;
 mod frame;
 mod keyboard;
 mod lock;
+mod lock_state;
 mod pointer;
 pub(crate) mod translate;
 mod window;
@@ -130,11 +131,11 @@ struct Page {
     scale: RefCell<Option<Listener>>,
     /// The scale that the windows were measured at.
     measured_at: Cell<f64>,
-    /// Whether a frame was asked of the browser and has not come.
-    expected: Cell<bool>,
+    /// The frame that was asked of the browser and has not come.
+    expected: Cell<Option<i32>>,
     calls: RefCell<Option<Calls>>,
     clipboard: RefCell<Option<String>>,
-    lock: lock::Lock,
+    lock: lock_state::Lock,
     /// The place of the topmost floating window in their pile.
     top: Cell<u32>,
     /// The running app, from [`Backend::keep_running`](xui_core::backend::Backend::keep_running).
@@ -162,10 +163,10 @@ impl Page {
             woken: RefCell::default(),
             scale: RefCell::default(),
             measured_at: Cell::new(1.0),
-            expected: Cell::new(false),
+            expected: Cell::new(None),
             calls: RefCell::default(),
             clipboard: RefCell::default(),
-            lock: lock::Lock::default(),
+            lock: lock_state::Lock::default(),
             top: Cell::new(0),
             app: RefCell::default(),
         });
@@ -181,7 +182,7 @@ impl Page {
         let page = Rc::downgrade(self);
         let frame = Closure::<dyn Fn()>::new(move || {
             if let Some(page) = page.upgrade() {
-                page.expected.set(false);
+                page.expected.set(None);
                 page.frame();
             }
         });
@@ -214,6 +215,10 @@ impl Page {
         if self.windows.borrow().is_empty() {
             let (keyboard, calls) = (self.keyboard.take(), self.calls.take());
             self.scale.take();
+            // It would call what is about to be gone.
+            if let (Some(frame), Some(window)) = (self.expected.take(), web_sys::window()) {
+                let _ = window.cancel_animation_frame(frame);
+            }
             drop((keyboard, calls));
         }
     }
@@ -277,7 +282,7 @@ impl Page {
 
     /// Asks the browser to call [`Page::frame`] before it paints next.
     fn ask_for_frame(&self) {
-        if self.expected.get() {
+        if self.expected.get().is_some() {
             return;
         }
         let calls = self.calls.borrow();
@@ -285,8 +290,7 @@ impl Page {
             return;
         };
         let call = calls.frame.as_ref().unchecked_ref();
-        self.expected
-            .set(window.request_animation_frame(call).is_ok());
+        self.expected.set(window.request_animation_frame(call).ok());
     }
 
     /// Runs animations and paints what changed.

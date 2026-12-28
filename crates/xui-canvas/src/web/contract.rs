@@ -113,7 +113,11 @@ impl Backend for WebBackend {
         self.page.forget_lock();
         if self.page.active.get() == Some(window.raw()) {
             self.page.active.set(None);
-            let next = self.page.windows.borrow().keys().next_back().copied();
+            // The one on top; the first window lies under them all.
+            let windows = self.page.windows.borrow();
+            let next = windows.values().max_by_key(|window| window.over.get());
+            let next = next.map(|window| window.id.raw());
+            drop(windows);
             self.page.activate(next);
         }
     }
@@ -150,7 +154,7 @@ impl Backend for WebBackend {
 
     fn apply_moves(&self, window: WindowId, moves: &[(WidgetId, Rect)]) {
         self.changing(|inner| inner.apply_moves(window, moves));
-        // At once, so that an app which draws because of its new size draws at it.
+        // At once: a message that the node's new size makes finds the canvas at it.
         self.page.place_canvases();
     }
 
