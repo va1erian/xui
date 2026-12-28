@@ -209,6 +209,7 @@ impl<M: 'static> Tabs<M> {
             None => return false,
         }
         relayout(&self.scoped, &self.shared);
+        self.scoped.invalidate(self.shared.strip_id);
         true
     }
 
@@ -289,6 +290,8 @@ fn relayout<M>(ui: &Ui<M>, s: &Shared<M>) {
 }
 
 /// Carves the strip off the top, sizes the tabs and places the selected page.
+/// Repaints the strip if a tab moved; a change of what the tabs show in place is
+/// the caller's to repaint.
 /// Returns the selected tab's rectangle, or `None` when the container has no
 /// bounds yet or there is no such tab.
 fn lay_out<M>(ui: &Ui<M>, s: &Shared<M>) -> Option<Rect> {
@@ -318,7 +321,7 @@ fn lay_out<M>(ui: &Ui<M>, s: &Shared<M>) -> Option<Rect> {
     }
     drop(titles);
     let selected_tab = tabs.get(selected).copied();
-    *s.tabs.borrow_mut() = tabs;
+    let moved = s.tabs.replace(tabs.clone()) != tabs;
 
     let mut moves: Vec<(WidgetId, Rect)> = vec![(s.strip_id, strip)];
     if leaving.is_none()
@@ -330,7 +333,11 @@ fn lay_out<M>(ui: &Ui<M>, s: &Shared<M>) -> Option<Rect> {
     if leaving.is_some() {
         slide::keep(ui, s);
     }
-    ui.invalidate(s.strip_id);
+    // Any text that changes in the window lays it out again. A strip that stays
+    // as it was is not repainted for that: it can be as wide as the window.
+    if moved {
+        ui.invalidate(s.strip_id);
+    }
     selected_tab
 }
 

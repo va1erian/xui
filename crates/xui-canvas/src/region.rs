@@ -15,7 +15,7 @@
 //!
 //! What a shape draws outside the region lands in scratch pixels that are never
 //! copied back. To keep the cost near the region's area, rectangle fills, text
-//! and unscaled images are trimmed to the region as they are drawn (which does
+//! and images are trimmed to the region as they are drawn (which does
 //! not change the pixels inside it); other shapes are drawn whole.
 //!
 //! The scratch is kept between calls and is never cleared: only the region's

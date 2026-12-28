@@ -44,7 +44,7 @@ pub struct SkiaCanvas<'a> {
     /// The part of the surface a [`Region`](crate::Region) repaints, when the
     /// pixmap is a whole-surface scratch: pixels outside it are never copied
     /// back, so nothing is gained by drawing there. Rectangle fills, text and
-    /// unscaled images are trimmed to it for speed (exactly: the same pixels
+    /// images are trimmed to it for speed (exactly: the same pixels
     /// inside it); every other shape is drawn whole, in the surface's own
     /// coordinates, so it comes out as a whole-surface paint draws it.
     pub(crate) scissor: Option<Rect>,
@@ -325,6 +325,7 @@ impl Canvas for SkiaCanvas<'_> {
         // is drawn, at the full-size scale, so the image's left region stays at
         // the left edge when the right half is clipped away.
         let visible = self.limit().map_or(dest, |limit| intersect(dest, limit));
+        let visible = self.scissored(visible);
         if visible.is_empty() {
             return;
         }
@@ -342,7 +343,6 @@ impl Canvas for SkiaCanvas<'_> {
             && dest.width() as u32 == pixmap.width()
             && dest.height() as u32 == pixmap.height()
         {
-            let visible = self.scissored(visible);
             blit::unscaled(self.pixmap, pixmap, uploaded.opaque, dest, visible);
             return;
         }

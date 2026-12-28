@@ -394,3 +394,30 @@ fn a_layout_pass_after_a_selection_does_not_cut_the_travel_short() {
     let mid = underline(&backend, &tabs);
     assert!(mid.left > first.left && mid.left < second.left, "{mid:?}");
 }
+
+#[test]
+fn a_layout_pass_that_changes_nothing_repaints_nothing() {
+    let (backend, _core, ui) = setup();
+    let tabs = Tabs::new(&ui, Rect::new(0, 0, 300, 120)).unwrap();
+    let tabs = tabs.page("A", &[]).page("B", &[]);
+    let before = backend.invalidations();
+    tabs.relayout();
+    assert_eq!(backend.invalidations(), before, "the strip is as it was");
+}
+
+#[test]
+fn what_the_strip_shows_repaints_it() {
+    let (backend, _core, ui) = setup();
+    let tabs = Tabs::new(&ui, Rect::new(0, 0, 300, 120)).unwrap();
+    let repaints = |change: &dyn Fn()| {
+        let before = backend.invalidations();
+        change();
+        backend.invalidations() > before
+    };
+    assert!(repaints(&|| tabs.add_page("A", &[])));
+    assert!(repaints(&|| tabs.add_page("B", &[])));
+    assert!(repaints(&|| tabs.select(1)));
+    // Both titles are narrower than the least tab: its place stays.
+    assert!(repaints(&|| assert!(tabs.rename_page(0, "C"))));
+    assert!(repaints(&|| assert!(tabs.remove_page(0).is_some())));
+}

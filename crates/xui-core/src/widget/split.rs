@@ -248,8 +248,8 @@ fn relayout<M>(ui: &Ui<M>, s: &Shared<M>) {
         moves.push((child, b));
     }
     drop(panes);
+    // Repaints the divider if it moved: it looks the same wherever it is.
     ui.apply_moves(&moves);
-    ui.invalidate(s.divider_id);
 }
 
 /// The minimum extents in pixels, clamped to what actually fits.

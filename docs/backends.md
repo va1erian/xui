@@ -314,7 +314,7 @@ scratch pixmap as large as the surface, in the surface's own coordinates, with
 the rectangle's pixels copied in first and only those copied back, so what it
 leaves is bit-for-bit what a whole-window repaint draws there: curved and
 slanted edges, gradients and clips come out the same. Rectangle fills, text and
-unscaled images are trimmed to the rectangle as they are drawn, and a clip mask
+images are trimmed to the rectangle as they are drawn, and a clip mask
 is built over the rectangle its outline reaches, which keeps the cost near the
 rectangle's area. The differential tests assert equality after every step of
 seeded random sequences of node operations and of scripted sessions of the real
