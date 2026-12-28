@@ -276,3 +276,12 @@ fn a_pane_with_a_saturating_ratio_does_not_overflow_the_measure() {
         "the pane saturates instead of overflowing"
     );
 }
+
+#[test]
+fn a_layout_pass_that_changes_nothing_repaints_nothing() {
+    let (backend, _core, ui) = setup();
+    let split = Split::column(&ui, Rect::new(0, 0, 300, 200)).unwrap();
+    let before = backend.invalidations();
+    split.relayout();
+    assert_eq!(backend.invalidations(), before, "the divider is as it was");
+}

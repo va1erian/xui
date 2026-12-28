@@ -44,7 +44,7 @@ pub struct SkiaCanvas<'a> {
     /// The part of the surface a [`Region`](crate::Region) repaints, when the
     /// pixmap is a whole-surface scratch: pixels outside it are never copied
     /// back, so nothing is gained by drawing there. Rectangle fills, text and
-    /// unscaled images are trimmed to it for speed (exactly: the same pixels
+    /// images are trimmed to it for speed (exactly: the same pixels
     /// inside it); every other shape is drawn whole, in the surface's own
     /// coordinates, so it comes out as a whole-surface paint draws it.
     pub(crate) scissor: Option<Rect>,

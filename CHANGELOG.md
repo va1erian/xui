@@ -247,8 +247,9 @@
 ### Fixed
 
 - **A status line that counts no longer repaints every tab strip.** A changed
-  text lays the window out again, and `Tabs` repainted its strip on every such
-  pass. It does so only when a tab moved or shows something else now.
+  text lays the window out again, and `Tabs` repainted its strip and `Split` its
+  divider on every such pass. They do so only when they moved or show something
+  else now.
 - **Enlarged images in a partly repainted window.** `SkiaCanvas` rasterised the
   whole of a scaled image for any repaint that touched its node; it now stops at
   the repainted part, as it did for unscaled ones.
