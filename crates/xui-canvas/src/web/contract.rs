@@ -55,7 +55,11 @@ impl Backend for WebBackend {
         }
         // Dropped once the call that asked, which is the app's own, has returned.
         let app = Cell::new(self.page.app.borrow_mut().take());
-        let drop_app = Closure::once_into_js(move || drop(app.take()));
+        let page = self.page.clone();
+        let drop_app = Closure::once_into_js(move || {
+            drop(app.take());
+            page.leave();
+        });
         if let Some(window) = web_sys::window() {
             let drop_app = drop_app.unchecked_ref();
             let _ = window.set_timeout_with_callback(drop_app);
@@ -97,10 +101,16 @@ impl Backend for WebBackend {
             .retain(|_, timer| timer.window != window);
         self.page.frames.borrow_mut().retain(|w| *w != window);
         self.page.inner.close_window(window);
-        self.page
-            .canvases
-            .borrow_mut()
-            .retain(|id, _| self.page.inner.surface_place(*id).is_some());
+        let there = |id: &WidgetId| self.page.inner.surface_place(*id).is_some();
+        self.page.canvases.borrow_mut().retain(|id, canvas| {
+            let stays = there(id);
+            if !stays {
+                canvas.give_up();
+            }
+            stays
+        });
+        self.page.cursors.borrow_mut().retain(|id, _| there(id));
+        self.page.forget_lock();
         if self.page.active.get() == Some(window.raw()) {
             self.page.active.set(None);
             let next = self.page.windows.borrow().keys().next_back().copied();
@@ -132,9 +142,7 @@ impl Backend for WebBackend {
     }
 
     fn destroy(&self, id: WidgetId) {
-        if self.page.locked.get() == Some(id) {
-            self.page.unlock_pointer();
-        }
+        self.page.unlock_pointer(id);
         self.set_native_surface(id, false);
         self.page.cursors.borrow_mut().remove(&id);
         self.changing(|inner| inner.destroy(id));
@@ -142,6 +150,8 @@ impl Backend for WebBackend {
 
     fn apply_moves(&self, window: WindowId, moves: &[(WidgetId, Rect)]) {
         self.changing(|inner| inner.apply_moves(window, moves));
+        // At once, so that an app which draws because of its new size draws at it.
+        self.page.place_canvases();
     }
 
     fn set_visible(&self, id: WidgetId, visible: bool) {
@@ -175,16 +185,15 @@ impl Backend for WebBackend {
     fn set_pointer_lock(&self, id: WidgetId, locked: bool) {
         if locked {
             self.page.lock_pointer(id);
-        } else if self.page.locked.get() == Some(id) {
-            self.page.unlock_pointer();
+        } else {
+            self.page.unlock_pointer(id);
         }
     }
 
     fn set_native_surface(&self, id: WidgetId, on: bool) {
         if !on {
             if let Some(canvas) = self.page.canvases.borrow_mut().remove(&id) {
-                canvas.handle.orphan();
-                canvas.element.remove();
+                canvas.give_up();
             }
             return;
         }
@@ -290,8 +299,7 @@ impl Backend for WebBackend {
     }
 
     fn system_theme(&self) -> Option<Theme> {
-        let dark = dom::media("(prefers-color-scheme: dark)");
-        Some(if dark { Theme::dark() } else { Theme::light() })
+        Some(dom::theme())
     }
 
     fn prefers_reduced_motion(&self) -> bool {
@@ -318,6 +326,10 @@ impl Backend for WebBackend {
     }
 
     fn set_timer(&self, window: WindowId, millis: u32) -> TimerId {
+        // Nothing would stop one of a window that is closed.
+        if self.page.window(window.raw()).is_none() {
+            return TimerId(0);
+        }
         let id = self.page.next_timer.get();
         let page = Rc::downgrade(&self.page);
         let fire = Closure::<dyn Fn()>::new(move || {

@@ -23,6 +23,8 @@ pub(super) struct PageWindow {
     pub(super) id: WindowId,
     /// The outermost element.
     pub(super) frame: HtmlElement,
+    /// Its place in the pile of floating windows; the highest is on top.
+    over: Cell<u32>,
     /// What holds the canvas and the canvases of nodes.
     area: HtmlElement,
     pub(super) canvas: HtmlCanvasElement,
@@ -32,6 +34,11 @@ pub(super) struct PageWindow {
     follower: RefCell<Option<Follower>>,
     /// Where the pointer was last, in the window's device pixels.
     pub(super) pointer: Cell<(i32, i32)>,
+    /// When and where a finger or a pen last touched it, to tell a double tap.
+    pub(super) tapped: Cell<Option<(f64, (i32, i32))>>,
+    /// Counts what moves its canvases against the display's pixels though their
+    /// place in the window is the same.
+    pub(super) shifts: Cell<u32>,
     /// The part of a turn of the wheel that was too small to tell.
     pub(super) turned: Cell<(f64, f64)>,
 }
@@ -92,6 +99,7 @@ impl PageWindow {
         let window = Rc::new(PageWindow {
             id,
             frame,
+            over: Cell::new(0),
             area,
             canvas,
             context,
@@ -99,6 +107,8 @@ impl PageWindow {
             listeners: RefCell::default(),
             follower: RefCell::default(),
             pointer: Cell::default(),
+            tapped: Cell::default(),
+            shifts: Cell::default(),
             turned: Cell::default(),
         });
         let mut listeners = pointer::listen(page, &window);
@@ -112,6 +122,7 @@ impl PageWindow {
             }));
         }
         *window.listeners.borrow_mut() = listeners;
+        window.raise(page);
         window.follow(page)?;
         // It has a size once it is in the page.
         window.measure(page, None);
@@ -136,10 +147,17 @@ impl PageWindow {
     }
 
     /// Puts the window over the others. The first stays under them all.
-    pub(super) fn raise(&self) {
-        if self.title.is_some() && self.frame.next_element_sibling().is_some() {
-            let _ = dom::append_to_page(&self.frame);
+    pub(super) fn raise(&self, page: &Page) {
+        // At 0 it has not been put anywhere yet.
+        let on_top = self.over.get() > 0 && self.over.get() == page.top.get();
+        if self.title.is_none() || on_top {
+            return;
         }
+        // It stays where it is in the page: an element that is moved loses the
+        // pointer that is about to press it.
+        self.over.set(page.top.get() + 1);
+        page.top.set(self.over.get());
+        let _ = (self.frame.style()).set_property("z-index", &self.over.get().to_string());
     }
 
     /// Follows the area's size, in the display's own pixels where the browser
@@ -198,6 +216,7 @@ impl PageWindow {
     /// Puts the canvas on the grid of the display's pixels: between two of them it
     /// would be blurred.
     pub(super) fn align(&self) {
+        self.shifts.set(self.shifts.get().wrapping_add(1));
         let (scale, bounds) = (dom::scale(), self.area.get_bounding_client_rect());
         let off = |edge: f64| ((edge * scale).round() - edge * scale) / scale;
         let style = self.canvas.style();
@@ -270,18 +289,20 @@ impl PageWindow {
         }
     }
 
-    /// Puts the canvas of a node at `rect` of this window.
-    pub(super) fn place(&self, canvas: &HtmlCanvasElement, rect: Rect, shown: bool) {
+    /// Puts the canvas of a node at `rect` of this window. Returns whether that
+    /// emptied it, as another size does.
+    pub(super) fn place(&self, canvas: &HtmlCanvasElement, rect: Rect, shown: bool) -> bool {
         if canvas.parent_element().as_ref() != Some(self.area.as_ref()) {
             let _ = dom::append(&self.area, canvas);
         }
         canvas.set_hidden(!shown);
         if !shown {
-            return;
+            return false;
         }
         let size = (rect.width().max(1) as u32, rect.height().max(1) as u32);
         // Setting it empties the canvas, even to what it is.
-        if (canvas.width(), canvas.height()) != size {
+        let emptied = (canvas.width(), canvas.height()) != size;
+        if emptied {
             canvas.set_width(size.0);
             canvas.set_height(size.1);
         }
@@ -295,6 +316,7 @@ impl PageWindow {
         };
         let _ = (canvas.style()).set_property("left", &at(rect.left, bounds.left()));
         let _ = (canvas.style()).set_property("top", &at(rect.top, bounds.top()));
+        emptied
     }
 }
 

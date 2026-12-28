@@ -25,7 +25,7 @@ pub(super) fn caption(text: &str) -> Result<(HtmlElement, HtmlElement, HtmlEleme
     let close: HtmlElement = dom::element("button", "xui-close")?;
     title.set_text_content(Some(text));
     close.set_text_content(Some("\u{d7}"));
-    // The keyboard stays with the hidden field.
+    // The Tab key is the app's.
     let _ = close.set_attribute("tabindex", "-1");
     let _ = close.set_attribute("aria-label", "Close");
     dom::append(&bar, &title)?;
@@ -71,13 +71,14 @@ pub(super) fn movable(
 ) -> Vec<Listener> {
     // Where in the window it is held.
     let held: Rc<Cell<Option<(f64, f64)>>> = Rc::default();
+    let in_page = Rc::downgrade(page);
     let (page, raw, frame) = (Rc::downgrade(page), window.id.raw(), window.frame.clone());
     let (hold, grip) = (held.clone(), bar.clone());
     let down = Listener::new(bar, "pointerdown", move |event: PointerEvent| {
         if let Some(page) = page.upgrade() {
             page.activate(Some(raw));
             if let Some(window) = page.window(raw) {
-                window.raise();
+                window.raise(&page);
             }
         }
         let on_button = event
@@ -97,6 +98,10 @@ pub(super) fn movable(
         let _ = grip.set_pointer_capture(event.pointer_id());
     });
     let (hold, moving) = (held.clone(), Rc::downgrade(window));
+    // A press on the bar or its button would take the keyboard from the hidden field.
+    let kept = Listener::new(bar, "mousedown", |event: web_sys::MouseEvent| {
+        event.prevent_default();
+    });
     let moved = Listener::new(bar, "pointermove", move |event: PointerEvent| {
         let Some((x, y)) = hold.get() else {
             return;
@@ -118,10 +123,20 @@ pub(super) fn movable(
         let _ = (window.frame.style()).set_property("left", &format!("{left}px"));
         let _ = (window.frame.style()).set_property("top", &format!("{top}px"));
         window.align();
+        // The canvases of nodes are to follow the grid, too.
+        if let Some(page) = in_page.upgrade() {
+            page.ask_for_frame();
+        }
     });
     let let_go = |kind| {
         let hold = held.clone();
         Listener::new(bar, kind, move |_: PointerEvent| hold.set(None))
     };
-    vec![down, moved, let_go("pointerup"), let_go("pointercancel")]
+    vec![
+        kept,
+        down,
+        moved,
+        let_go("pointerup"),
+        let_go("pointercancel"),
+    ]
 }

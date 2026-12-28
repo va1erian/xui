@@ -1,13 +1,17 @@
 #![forbid(unsafe_code)]
 
-//! The pointer over a window: moves, buttons, the wheel, the pointer's shape and
-//! its lock.
+//! The pointer over a window: moves, buttons, the wheel and the pointer's shape.
+//!
+//! A mouse button is told by `mousedown` and `mouseup`: pointer events do not come for
+//! a second button while one is down, nor count clicks. A finger or a pen is told by
+//! pointer events, as the mouse events that a browser makes up for them come too
+//! late, and not at all for a drag.
 
 use std::rc::Rc;
 
 use wasm_bindgen::JsCast;
 use web_sys::{MouseEvent, PointerEvent, WheelEvent};
-use xui_core::backend::{Cursor, Event, WidgetId, WindowId};
+use xui_core::backend::{Backend, Cursor, Event};
 use xui_core::message::MouseButton;
 
 use super::Page;
@@ -26,6 +30,11 @@ const NOTCH_LINES: f64 = 3.0;
 /// Keeps a place that is whole but for the arithmetic from the pixel before.
 const ROUNDING: f64 = 1e-3;
 
+/// How long after a tap, in milliseconds, and how far from it, in pixels of the style
+/// sheet, another makes it a double one: the usual ones of Windows, but with the
+/// room that a finger needs.
+const DOUBLE_TAP: (f64, f64) = (500.0, 24.0);
+
 /// Listens to the pointer over `window`.
 pub(super) fn listen(page: &Rc<Page>, window: &Rc<PageWindow>) -> Vec<Listener> {
     let on = |kind, heard: fn(&Page, &PageWindow, &MouseEvent)| {
@@ -38,10 +47,19 @@ pub(super) fn listen(page: &Rc<Page>, window: &Rc<PageWindow>) -> Vec<Listener> 
         })
     };
     vec![
-        on("pointerdown", grab),
-        on("mousedown", press),
-        on("pointerup", |_, window, event| {
-            track(window, event);
+        on("pointerdown", down),
+        on("mousedown", |page, window, event| {
+            // Otherwise the hidden field loses the keyboard, and a middle click scrolls.
+            event.prevent_default();
+            // The browser counts the clicks as the user has set them up. Every second
+            // one is a double click, as in Windows.
+            let count = event.detail();
+            press(page, window, event, count > 0 && count % 2 == 0);
+        }),
+        on("pointerup", up),
+        on("pointercancel", |page, _, _| {
+            page.inner.release_capture();
+            page.ask_for_frame();
         }),
         on("mouseup", release),
         on("pointermove", movement),
@@ -76,13 +94,53 @@ fn track(window: &PageWindow, event: &MouseEvent) -> (i32, i32) {
 
 /// Keeps the pointer with the window while a button is down, and gives the window
 /// the keyboard.
-fn grab(page: &Page, window: &PageWindow, event: &MouseEvent) {
-    if let Some(event) = event.dyn_ref::<PointerEvent>() {
-        let _ = window.canvas.set_pointer_capture(event.pointer_id());
-    }
+fn grab(page: &Page, window: &PageWindow, event: &PointerEvent) {
+    let _ = window.canvas.set_pointer_capture(event.pointer_id());
     track(window, event);
-    window.raise();
+    window.raise(page);
     page.activate(Some(window.id.raw()));
+}
+
+/// `event` if it is of a finger or a pen, of which only the first one counts.
+fn touch(event: &MouseEvent) -> Option<&PointerEvent> {
+    let event = event.dyn_ref::<PointerEvent>()?;
+    (event.pointer_type() != "mouse").then_some(event)
+}
+
+fn down(page: &Page, window: &PageWindow, event: &MouseEvent) {
+    let Some(pointer) = event.dyn_ref::<PointerEvent>() else {
+        return;
+    };
+    if touch(event).is_none() {
+        grab(page, window, pointer);
+        return;
+    }
+    // Then the browser makes no mouse events of it.
+    event.prevent_default();
+    if !pointer.is_primary() {
+        return;
+    }
+    grab(page, window, pointer);
+    let (now, at) = (event.time_stamp(), window.pointer.get());
+    let double = window.tapped.get().is_some_and(|(before, from)| {
+        let far = f64::from((at.0 - from.0).abs().max((at.1 - from.1).abs()));
+        now - before <= DOUBLE_TAP.0 && far <= DOUBLE_TAP.1 * dom::scale()
+    });
+    window.tapped.set((!double).then_some((now, at)));
+    press(page, window, event, double);
+}
+
+fn up(page: &Page, window: &PageWindow, event: &MouseEvent) {
+    match touch(event) {
+        Some(pointer) if !pointer.is_primary() => {}
+        Some(_) => {
+            track(window, event);
+            release(page, window, event);
+        }
+        None => {
+            track(window, event);
+        }
+    }
 }
 
 fn button(event: &MouseEvent) -> Option<MouseButton> {
@@ -97,17 +155,12 @@ fn button(event: &MouseEvent) -> Option<MouseButton> {
     })
 }
 
-fn press(page: &Page, window: &PageWindow, event: &MouseEvent) {
-    // Otherwise the hidden field loses the keyboard, and a middle click scrolls.
-    event.prevent_default();
+fn press(page: &Page, window: &PageWindow, event: &MouseEvent, double: bool) {
     let Some(button) = button(event) else {
         return;
     };
     let ((x, y), modifiers) = (window.pointer.get(), modifiers(event));
-    // The browser counts the clicks as the user has set them up. Every second one is
-    // a double click, as in Windows.
-    let count = event.detail();
-    let pressed = if count > 0 && count % 2 == 0 {
+    let pressed = if double {
         Event::MouseDoubleClick {
             x,
             y,
@@ -122,7 +175,7 @@ fn press(page: &Page, window: &PageWindow, event: &MouseEvent) {
             modifiers,
         }
     };
-    page.inject(window.id, pressed);
+    page.point(window.id, pressed);
 }
 
 fn release(page: &Page, window: &PageWindow, event: &MouseEvent) {
@@ -136,12 +189,15 @@ fn release(page: &Page, window: &PageWindow, event: &MouseEvent) {
         button,
         modifiers,
     };
-    page.inject(window.id, released);
+    page.point(window.id, released);
     page.show_cursor(window, x, y);
 }
 
 fn movement(page: &Page, window: &PageWindow, event: &MouseEvent) {
-    if let Some(locked) = page.locked.get() {
+    if touch(event).is_some_and(|pointer| !pointer.is_primary()) {
+        return;
+    }
+    if let Some(locked) = page.lock.holder() {
         let scale = dom::scale();
         let pixels = |by: i32| (f64::from(by) * scale).round() as i32;
         let (dx, dy) = (pixels(event.movement_x()), pixels(event.movement_y()));
@@ -182,7 +238,7 @@ fn wheel(page: &Page, window: &PageWindow, event: &MouseEvent) {
                 y,
                 modifiers,
             };
-            page.inject(window.id, turned);
+            page.point(window.id, turned);
         }
     }
 }
@@ -203,44 +259,5 @@ impl Page {
             Cursor::Busy => "wait",
         };
         let _ = window.canvas.style().set_property("cursor", name);
-    }
-
-    /// Locks the pointer for `id`, which the browser grants while a click is
-    /// handled.
-    pub(super) fn lock_pointer(&self, id: WidgetId) {
-        let place = self.inner.surface_place(id);
-        let window = place.and_then(|(window, _, _)| self.window(window.raw()));
-        if let Some(window) = window {
-            window.canvas.request_pointer_lock();
-            self.locked.set(Some(id));
-        }
-    }
-
-    /// Gives the pointer back, as the node asks.
-    pub(super) fn unlock_pointer(&self) {
-        if self.locked.take().is_some()
-            && let Ok(document) = dom::document()
-        {
-            document.exit_pointer_lock();
-        }
-    }
-
-    /// The browser says that the lock came or went. When it went without the node
-    /// asking, as with Escape, the node is told.
-    pub(super) fn lock_changed(&self) {
-        let held = dom::document().is_ok_and(|page| page.pointer_lock_element().is_some());
-        if held {
-            return;
-        }
-        let lost = self.locked.take();
-        let window = lost.and_then(|id| Some((id, self.inner.surface_place(id)?.0)));
-        if let Some((id, window)) = window {
-            self.lost_lock(window, id);
-        }
-    }
-
-    fn lost_lock(&self, window: WindowId, id: WidgetId) {
-        self.inner.deliver(window, id, &Event::PointerLockLost);
-        self.ask_for_frame();
     }
 }

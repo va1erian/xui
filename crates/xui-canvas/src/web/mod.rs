@@ -31,6 +31,7 @@ mod contract;
 mod dom;
 mod frame;
 mod keyboard;
+mod lock;
 mod pointer;
 pub(crate) mod translate;
 mod window;
@@ -66,8 +67,8 @@ impl Default for WebBackend {
 struct NodeCanvas {
     element: web_sys::HtmlCanvasElement,
     handle: Arc<PageCanvas>,
-    /// Where it was last put, and whether it was shown.
-    placed: Cell<Option<(Rect, bool)>>,
+    /// Where it was last put, whether it was shown, and the window's `shifts`.
+    placed: Cell<Option<(Rect, bool, u32)>>,
 }
 
 /// A repeating timer of the browser. Dropping it stops it.
@@ -85,6 +86,14 @@ impl Drop for Interval {
     }
 }
 
+impl NodeCanvas {
+    /// Takes it out of the page; whoever keeps its handle is refused from now on.
+    fn give_up(&self) {
+        self.handle.orphan();
+        self.element.remove();
+    }
+}
+
 /// What the browser calls back for frames and for wakes, made once.
 struct Calls {
     frame: Closure<dyn Fn()>,
@@ -92,6 +101,14 @@ struct Calls {
     waker: web_sys::MessagePort,
     /// Takes the refusals of the clipboard, which would be reported as errors.
     refused: Closure<dyn FnMut(wasm_bindgen::JsValue)>,
+    _theme: Option<Listener>,
+    style: web_sys::Element,
+}
+
+impl Drop for Calls {
+    fn drop(&mut self) {
+        self.style.remove();
+    }
 }
 
 /// The state of the page.
@@ -117,8 +134,9 @@ struct Page {
     expected: Cell<bool>,
     calls: RefCell<Option<Calls>>,
     clipboard: RefCell<Option<String>>,
-    /// The node that locked the pointer.
-    locked: Cell<Option<WidgetId>>,
+    lock: lock::Lock,
+    /// The place of the topmost floating window in their pile.
+    top: Cell<u32>,
     /// The running app, from [`Backend::keep_running`](xui_core::backend::Backend::keep_running).
     app: RefCell<Option<Rc<dyn Any>>>,
 }
@@ -147,7 +165,8 @@ impl Page {
             expected: Cell::new(false),
             calls: RefCell::default(),
             clipboard: RefCell::default(),
-            locked: Cell::new(None),
+            lock: lock::Lock::default(),
+            top: Cell::new(0),
             app: RefCell::default(),
         });
         PAGE.set(Rc::downgrade(&page));
@@ -182,11 +201,21 @@ impl Page {
             _wake: wake,
             waker: channel.port2(),
             refused: Closure::new(|_| ()),
+            _theme: self.follow_theme(),
+            style: dom::add_style()?,
         });
-        dom::add_style()?;
         *self.keyboard.borrow_mut() = Some(keyboard::Keyboard::new(self)?);
         self.follow_scale();
         Ok(())
+    }
+
+    /// Takes what [`Page::prepare`] made out of the page again, once the app has quit.
+    fn leave(&self) {
+        if self.windows.borrow().is_empty() {
+            let (keyboard, calls) = (self.keyboard.take(), self.calls.take());
+            self.scale.take();
+            drop((keyboard, calls));
+        }
     }
 
     /// Has the browser tell when the page is zoomed or comes to a display of another
@@ -205,6 +234,25 @@ impl Page {
         let list = web_sys::window().and_then(|window| window.match_media(&query).ok().flatten());
         let listener = list.map(|list| Listener::new(&list, "change", changed));
         *self.scale.borrow_mut() = listener;
+    }
+
+    /// Has the browser tell when the system turns dark or light.
+    fn follow_theme(self: &Rc<Page>) -> Option<Listener> {
+        let list = web_sys::window()?.match_media("(prefers-color-scheme: dark)");
+        let page = Rc::downgrade(self);
+        let changed = move |_: web_sys::Event| {
+            let Some(page) = page.upgrade() else {
+                return;
+            };
+            let windows: Vec<u64> = page.windows.borrow().keys().copied().collect();
+            for raw in windows {
+                let window = WindowId::from_raw(raw);
+                page.inner.system_theme_changed(window, dom::theme());
+            }
+            page.ask_for_frame();
+        };
+        let list = list.ok()??;
+        Some(Listener::new(&list, "change", changed))
     }
 
     /// Measures all windows again if the scale is no longer that of the last time.
@@ -281,22 +329,25 @@ impl Page {
         }
     }
 
-    /// Moves the canvases of nodes to their nodes. One that comes or goes leaves
-    /// the node's own painting to be seen, which is then made anew.
+    /// Moves the canvases of nodes to their nodes. One that comes, goes or is emptied
+    /// leaves the node's own painting to be seen, which is then made anew.
     fn place_canvases(&self) {
         let mut stale = Vec::new();
         for (&id, canvas) in &*self.canvases.borrow() {
             let Some((window, rect, shown)) = self.inner.surface_place(id) else {
                 continue;
             };
-            let before = canvas.placed.replace(Some((rect, shown)));
-            if before == Some((rect, shown)) {
+            // One of a window that is being opened comes with the next frame.
+            let Some(window) = self.window(window.raw()) else {
+                continue;
+            };
+            let place = Some((rect, shown, window.shifts.get()));
+            let before = canvas.placed.replace(place);
+            if before == place {
                 continue;
             }
-            if let Some(window) = self.windows.borrow().get(&window.raw()) {
-                window.place(&canvas.element, rect, shown);
-            }
-            if before.map(|(_, shown)| shown) != Some(shown) {
+            let emptied = window.place(&canvas.element, rect, shown);
+            if emptied || before.map(|(_, shown, _)| shown) != Some(shown) {
                 stale.push(id);
             }
         }

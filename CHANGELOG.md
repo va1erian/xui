@@ -246,6 +246,8 @@
 
 ### Fixed
 
+- **`OffscreenBackend` keeps the keyboard focus of each window**, as the windowed
+  backends do. Focusing a node in a second window took it from the first.
 - **`"monospace"` with registered fonts.** With fonts from `add_font` the generic
   name gives the first monospaced one, not the first of all.
 - **A hover ends when the pointer leaves the window** on `WinitBackend`: the

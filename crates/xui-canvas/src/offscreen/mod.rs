@@ -54,6 +54,10 @@ struct OffscreenWindow {
     /// (the offscreen backend never has a GL context). A no-op when the
     /// `winit-backend` feature is off.
     gl: GlContent,
+    /// The node with the keyboard focus, which receives injected key and character
+    /// events as it would from a real backend. Each window keeps its own while
+    /// another is active.
+    focused: Option<WidgetId>,
     /// The node the pointer is over, so a move to another tells it it left.
     hover: Option<WidgetId>,
     /// Whether the pointer left the window and has not moved in it since.
@@ -78,9 +82,6 @@ pub struct OffscreenBackend {
     /// The node that locked the pointer, if any; recorded for tests, since
     /// there is no cursor to hide.
     pointer_lock: RefCell<Option<WidgetId>>,
-    /// The node with keyboard focus, which receives injected key and character
-    /// events as it would from a real backend.
-    focused: RefCell<Option<WidgetId>>,
     /// The windows currently being composited, so a painter that captures its
     /// own window (re-entering `render`) is refused instead of recursing.
     rendering: RefCell<HashSet<u64>>,
@@ -120,7 +121,6 @@ impl OffscreenBackend {
             next_widget: std::cell::Cell::new(1),
             captured: RefCell::new(None),
             pointer_lock: RefCell::new(None),
-            focused: RefCell::new(None),
             rendering: RefCell::new(HashSet::new()),
             text: OnceCell::new(),
             dpi: DEFAULT_DPI,
@@ -207,6 +207,7 @@ impl OffscreenBackend {
                 width: width as i32,
                 height: height as i32,
                 gl: GlContent::new(),
+                focused: None,
                 hover: None,
                 pointer_outside: false,
                 icon: None,
@@ -266,13 +267,24 @@ impl OffscreenBackend {
         }
     }
 
-    /// Forgets the focus when its node is gone.
+    /// The node of `window` that has the keyboard focus there.
+    pub(super) fn focused_in(&self, window: WindowId) -> Option<WidgetId> {
+        let windows = self.windows.borrow();
+        windows.get(&window.raw()).and_then(|entry| entry.focused)
+    }
+
+    /// Gives the focus of `window` to `id`, and returns the node that had it.
+    pub(super) fn replace_focus(&self, window: WindowId, id: Option<WidgetId>) -> Option<WidgetId> {
+        let mut windows = self.windows.borrow_mut();
+        let entry = windows.get_mut(&window.raw())?;
+        std::mem::replace(&mut entry.focused, id)
+    }
+
+    /// Forgets the focus where its node is gone.
     pub(super) fn forget_focus_if_gone(&self) {
-        let mut focused = self.focused.borrow_mut();
-        if let Some(id) = *focused
-            && !self.nodes.borrow().contains(id)
-        {
-            *focused = None;
+        let nodes = self.nodes.borrow();
+        for window in self.windows.borrow_mut().values_mut() {
+            window.focused = window.focused.filter(|id| nodes.contains(*id));
         }
     }
 
@@ -286,7 +298,10 @@ impl OffscreenBackend {
 
     /// Gives `window` another size and resolution, in device pixels. Its next
     /// frame is painted whole.
-    #[cfg(all(feature = "web-backend", target_arch = "wasm32", target_os = "unknown"))]
+    #[cfg(any(
+        test,
+        all(feature = "web-backend", target_arch = "wasm32", target_os = "unknown")
+    ))]
     pub(crate) fn resize(&self, window: WindowId, (width, height): (u32, u32), dpi: u32) {
         if let Some(entry) = self.windows.borrow_mut().get_mut(&window.raw()) {
             // While a frame is painted the surface is lent out; the page only
@@ -301,11 +316,28 @@ impl OffscreenBackend {
 
     /// The node whose pointer shape is shown at `(x, y)` of `window`: the one
     /// that captured the pointer, or the topmost there.
-    #[cfg(all(feature = "web-backend", target_arch = "wasm32", target_os = "unknown"))]
+    #[cfg(any(
+        test,
+        all(feature = "web-backend", target_arch = "wasm32", target_os = "unknown")
+    ))]
     pub(crate) fn pointed(&self, window: WindowId, x: i32, y: i32) -> Option<WidgetId> {
         let captured = *self.captured.borrow();
         let under = || crate::geometry::hit_test(&self.nodes.borrow(), window, x, y);
         captured.or_else(|| under().map(|(id, _, _)| id))
+    }
+
+    /// Tells `window`'s host that the system now prefers `theme`.
+    #[cfg(all(feature = "web-backend", target_arch = "wasm32", target_os = "unknown"))]
+    pub(crate) fn system_theme_changed(&self, window: WindowId, theme: Theme) {
+        // Out of the borrow: the host applies the theme through the backend.
+        let sink = self
+            .windows
+            .borrow()
+            .get(&window.raw())
+            .and_then(|entry| entry.sink.clone());
+        if let Some(sink) = sink {
+            sink.system_theme_changed(theme);
+        }
     }
 
     /// The window and the place of the native surface of `id`, and whether it

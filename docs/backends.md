@@ -113,9 +113,15 @@ the page:
   canvas pixel by pixel at scales from 1 to 3.
 - **Windows.** The first fills the page; others float over it with a caption, and can
   be moved, sized and closed. There is no modal loop.
+- **A finger or a pen** is a mouse with one button: it taps, taps twice and drags. A drag
+  over a list selects; it does not scroll it, for which there are the scroll bars.
+- **The pointer lock** is held once the browser grants it, which takes a click. One that is
+  refused is told as a lost one (`PointerLockLost`).
 - **Text** goes through a hidden text field, for input methods. A page may read the
   clipboard only when the user pastes, so Ctrl+V arrives with the browser's `paste`
-  event; a Paste command of a menu brings what was pasted or copied in the app last.
+  event; a Paste command of a menu brings what was pasted or copied in the app last. What
+  an input method is composing is not shown until it is done, and its list of candidates opens
+  at the corner of the page.
 - **`set_native_surface`** makes a `<canvas>` over the node, with a
   `raw-window-handle` web handle (`canvas[data-raw-handle="…"]`). It is shown where a
   native child window would be: not while a popup lies over the node.

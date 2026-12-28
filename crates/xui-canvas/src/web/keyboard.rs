@@ -20,10 +20,20 @@ use super::Page;
 use super::dom::{self, Listener};
 use super::translate::{types, virtual_key};
 
+/// The number of any key that an input method takes, as the UI Events
+/// specification lists it (`keyCode`, "Input Method Editor").
+const TAKEN: u32 = 229;
+
 /// The hidden field.
 pub(super) struct Keyboard {
     field: HtmlTextAreaElement,
     _listeners: Vec<Listener>,
+}
+
+impl Drop for Keyboard {
+    fn drop(&mut self) {
+        self.field.remove();
+    }
 }
 
 /// Whether the shortcuts of this computer are made with Command.
@@ -113,6 +123,13 @@ impl Keyboard {
             }
         };
         listeners.push(Listener::new(&document, "pointerlockchange", changed));
+        let weak = Rc::downgrade(page);
+        let refused = move |_: web_sys::Event| {
+            if let Some(page) = weak.upgrade() {
+                page.lock_refused();
+            }
+        };
+        listeners.push(Listener::new(&document, "pointerlockerror", refused));
         Ok(Keyboard {
             field,
             _listeners: listeners,
@@ -163,8 +180,10 @@ impl Hearing<'_> {
         Listener::new(self.field, kind, move |event: KeyboardEvent| {
             let page = page.upgrade();
             let window = page.as_ref().and_then(|page| page.active.get());
-            // Keys that an input method takes are not for the app.
-            if let (Some(page), Some(raw), false) = (page, window, event.is_composing()) {
+            // Keys that an input method takes are not for the app. Safari ends the
+            // composition before the key that does so, which has only this number.
+            let taken = event.is_composing() || event.key_code() == TAKEN;
+            if let (Some(page), Some(raw), false) = (page, window, taken) {
                 heard(&page, WindowId::from_raw(raw), &event);
             }
         })

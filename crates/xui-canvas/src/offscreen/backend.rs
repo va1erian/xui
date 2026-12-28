@@ -173,8 +173,7 @@ impl Backend for OffscreenBackend {
     }
 
     fn focus_holder(&self, window: WindowId) -> Option<WidgetId> {
-        let holder = (*self.focused.borrow())?;
-        (self.nodes.borrow().window_of(holder) == Some(window)).then_some(holder)
+        self.focused_in(window)
     }
 
     fn set_text(&self, id: WidgetId, text: &str) {

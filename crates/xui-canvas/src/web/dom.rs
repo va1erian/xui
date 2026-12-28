@@ -31,6 +31,7 @@ const STYLE: &str = "
 .xui-close:hover { background: #c42b1c; color: #fff; }
 .xui-area { flex: 1; position: relative; min-height: 0; overflow: hidden; }
 .xui-area canvas { position: absolute; left: 0; top: 0; display: block; }
+.xui-area canvas[hidden] { display: none; }
 .xui-ui { touch-action: none; }
 .xui-node { pointer-events: none; }
 .xui-keys { position: fixed; left: 0; top: 0; width: 1px; height: 1em; padding: 0; border: 0;
@@ -69,10 +70,12 @@ pub(super) fn append_to_page(child: &Element) -> Result<(), BackendError> {
     append(&body, child)
 }
 
-pub(super) fn add_style() -> Result<(), BackendError> {
+/// Adds the style of windows, and returns the element that holds it.
+pub(super) fn add_style() -> Result<Element, BackendError> {
     let style: Element = element("style", "")?;
     style.set_text_content(Some(STYLE));
-    append_to_page(&style)
+    append_to_page(&style)?;
+    Ok(style)
 }
 
 /// Gives the frames of windows the colours of `theme`.
@@ -106,6 +109,15 @@ pub(super) fn raw_scale() -> f64 {
 /// The dots-per-inch that [`scale`] stands for.
 pub(super) fn dpi() -> u32 {
     (USUAL_DPI * scale()).round() as u32
+}
+
+/// The theme that the system prefers.
+pub(super) fn theme() -> Theme {
+    if media("(prefers-color-scheme: dark)") {
+        Theme::dark()
+    } else {
+        Theme::light()
+    }
 }
 
 /// Whether the media query `query` holds.

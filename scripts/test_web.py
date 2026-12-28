@@ -92,11 +92,14 @@ def use(page: Page) -> None:
     page.wait_for_timeout(100)
     assert page.screenshot() != before, "typing does nothing"
     # The list hides the app's canvas only while it lies over it.
+    assert page.is_visible("canvas[data-raw-handle]")
     page.mouse.click(80, 108)
     page.wait_for_timeout(150)
+    assert page.is_hidden("canvas[data-raw-handle]"), "the app's canvas covers the list"
     page.keyboard.press("ArrowDown")
     page.keyboard.press("Enter")
     page.wait_for_timeout(100)
+    assert page.is_visible("canvas[data-raw-handle]")
     sharp(page, page.screenshot(), 0, main)
     page.mouse.click(80, 150)
     page.wait_for_selector(".xui-float")
@@ -110,6 +113,88 @@ def use(page: Page) -> None:
     page.wait_for_timeout(150)
     sharp(page, page.screenshot(), 1, (300, 160))
     surface_fits(page)
+
+
+def typing_shows(page: Page, what: str) -> None:
+    """Checks that a letter typed now changes the first line of the main window, which
+    says what is typed in its field."""
+    line = {"x": 16, "y": 8, "width": 220, "height": 30}
+    before = page.screenshot(clip=line)
+    page.keyboard.type("w")
+    page.wait_for_timeout(100)
+    assert page.screenshot(clip=line) != before, f"no keyboard {what}"
+
+
+def windows(page: Page) -> None:
+    """Presses a window that is under another, and closes both."""
+    page.mouse.click(80, 150)
+    page.wait_for_selector(".xui-float")
+    frame = page.locator(".xui-float").first
+    page.mouse.move(150, 95)
+    page.mouse.down()
+    page.mouse.move(500, 250)
+    page.mouse.up()
+    page.mouse.click(80, 150)
+    page.wait_for_function("document.querySelectorAll('.xui-float').length === 2")
+    # Over the first one, but for its right end.
+    page.mouse.move(150, 95 + 28)
+    page.mouse.down()
+    page.mouse.move(350, 250)
+    page.mouse.up()
+    page.wait_for_timeout(100)
+    place = frame.bounding_box()
+    # Its field where nothing lies over it, which one press has to focus.
+    field = (place["x"] + 220, place["y"] + 32 + 16 + 30)
+    page.mouse.click(*field)
+    page.wait_for_timeout(100)
+    clip = {"x": place["x"] + 10, "y": place["y"] + 60, "width": 100, "height": 40}
+    before = page.screenshot(clip=clip)
+    page.keyboard.type("mmm")
+    page.wait_for_timeout(100)
+    assert page.screenshot(clip=clip) != before, "the press on the lower window is lost"
+    # Each window has a field of its own that is typed in.
+    page.mouse.click(300, 62)
+    page.mouse.click(*field)
+    for left in (1, 0):
+        # The button is held for a moment: the keyboard stays where it was.
+        close = page.locator(".xui-close").first.bounding_box()
+        page.mouse.move(close["x"] + 20, close["y"] + 15)
+        page.mouse.down()
+        assert page.evaluate("document.activeElement.className") == "xui-keys"
+        page.mouse.up()
+        page.wait_for_function(f"document.querySelectorAll('.xui-float').length === {left}")
+    typing_shows(page, "after the second window is closed")
+
+
+def touch(browser: Browser, url: str, problems: list[str]) -> None:
+    """A finger drags a selection, and what is typed takes its place."""
+    page = open_page(browser, url, problems, viewport=SIZE, has_touch=True)
+    page.keyboard.type("mmmmmmmmmm")
+    page.wait_for_timeout(100)
+    field = {"x": 16, "y": 45, "width": 300, "height": 30}
+    before = page.screenshot(clip=field)
+    session = page.context.new_cdp_session(page)
+    for kind, at in (("touchStart", [(24, 62)]), ("touchMove", [(60, 62)]),
+                     ("touchMove", [(110, 62)]), ("touchEnd", [])):
+        points = [{"x": x, "y": y} for x, y in at]
+        session.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
+    page.wait_for_timeout(100)
+    assert page.screenshot(clip=field) != before, "a finger selects nothing"
+    typing_shows(page, "after a touch")
+    page.context.close()
+
+
+def turns_dark(browser: Browser, url: str, problems: list[str]) -> None:
+    page = open_page(browser, url, problems, viewport=SIZE, color_scheme="light")
+    light = page.screenshot()
+    page.emulate_media(color_scheme="dark")
+    page.wait_for_timeout(200)
+    assert page.screenshot() != light, "the page does not turn dark"
+    page.screenshot(path=str(ROOT / "target/web_dark.png"))
+    page.emulate_media(color_scheme="light")
+    page.wait_for_timeout(200)
+    page.screenshot(path=str(ROOT / "target/web_light.png"))
+    page.close()
 
 
 def change_scale(page: Page) -> None:
@@ -151,8 +236,14 @@ def main() -> None:
             print(f"at {scale}: sharp")
         browser = chromium.launch(args=FLAGS)
         change_scale(open_page(browser, url, problems, viewport=SIZE))
-        browser.close()
         print("changing the scale: sharp")
+        windows(open_page(browser, url, problems, viewport={"width": 900, "height": 443}))
+        print("two windows: ok")
+        touch(browser, url, problems)
+        print("touch: ok")
+        turns_dark(browser, url, problems)
+        print("dark: ok")
+        browser.close()
     assert not problems, problems
 
 
