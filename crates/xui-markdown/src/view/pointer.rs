@@ -7,7 +7,7 @@
 //! moving) or starts a selection (moved more than a few pixels first), so
 //! link text can be selected like any other.
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use xui_core::Dip;
 use xui_core::backend::Cursor;

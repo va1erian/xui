@@ -245,5 +245,44 @@ pub(crate) fn placement(scene: &Scene, id: WidgetId) -> Option<Placement> {
     above
 }
 
+/// The window of `id` and, there, the place of the native surface it was given,
+/// as [`native_place`] says; `None` for a node that is gone.
+#[cfg(any(
+    feature = "winit-backend",
+    all(feature = "web-backend", target_arch = "wasm32", target_os = "unknown")
+))]
+pub(crate) fn surface_place(scene: &Scene, id: WidgetId) -> Option<(WindowId, Rect, bool)> {
+    let window = scene.window_of(id)?;
+    let placement = placement(scene, id)?;
+    let popups: Vec<Rect> = scene
+        .iter()
+        .filter(|(other, node)| node.popup && node.window == window && *other != id)
+        .filter_map(|(other, _)| self::placement(scene, other))
+        .filter(|p| p.visible)
+        .map(|p| p.visible_bounds())
+        .collect();
+    let (rect, shown) = native_place(&placement, &popups);
+    Some((window, rect, shown))
+}
+
+/// Where a node's native window goes (its bounds) and whether it is shown: only
+/// while the node is visible, has an area, lies wholly inside its clips (a
+/// window cannot be clipped the way a painter is, and a part shown would not be
+/// the part the app drew) and no popup lies over it (a popup is drawn in the
+/// parent, under the window).
+#[cfg(any(
+    feature = "winit-backend",
+    all(feature = "web-backend", target_arch = "wasm32", target_os = "unknown")
+))]
+pub(crate) fn native_place(placement: &Placement, popups: &[Rect]) -> (Rect, bool) {
+    let bounds = placement.bounds;
+    let whole = placement
+        .clip
+        .is_none_or(|clip| intersect(bounds, clip) == bounds);
+    let covered = popups.iter().any(|p| !intersect(*p, bounds).is_empty());
+    let shown = placement.visible && !bounds.is_empty() && whole && !covered;
+    (bounds, shown)
+}
+
 #[cfg(test)]
 mod tests;

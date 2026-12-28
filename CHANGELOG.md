@@ -4,6 +4,16 @@
 
 ### Added
 
+- **xui in a web page.** On `wasm32-unknown-unknown` the umbrella's `canvas`
+  feature runs an app on `WebBackend` (`xui-canvas`, feature `web-backend`): the
+  same software-painted widgets on a canvas that fills the page, at the display's
+  own pixels at any scale, with further windows floating over it, text from input
+  methods, the clipboard, timers, animations, cursors, the pointer lock and a
+  canvas of its own for a node (`Ui::set_native_surface`). Register the fonts with
+  `xui_canvas::add_font` first. See `examples/web` and
+  [Backends](docs/backends.md).
+- **`Backend::keep_running`.** A backend whose event loop is not its own keeps the
+  app after `run` returned. The default changes nothing.
 - **The focused widget hears the window's activation.** `Event::Activate` goes
   to the window and then to the node with the keyboard focus, which keeps it, so
   a widget that follows a held key can forget it: its release may go to
@@ -236,6 +246,10 @@
 
 ### Fixed
 
+- **`OffscreenBackend` keeps the keyboard focus of each window**, as the windowed
+  backends do. Focusing a node in a second window took it from the first.
+- **`"monospace"` with registered fonts.** With fonts from `add_font` the generic
+  name gives the first monospaced one, not the first of all.
 - **A hover ends when the pointer leaves the window** on `WinitBackend`: the
   node under it gets `MouseLeave`, as on `D2dBackend`. During a capture it waits
   for the release, so a drag still survives leaving the window. A `MouseLeave`

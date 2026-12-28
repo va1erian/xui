@@ -19,7 +19,8 @@
 //! `unsafe`; the GL context and loader's `unsafe` is isolated there. Turn the
 //! feature off (`default-features = false`) on a target with no windowing
 //! system: the crate then builds over `xui-core`, `tiny-skia` and `cosmic-text`
-//! alone and exposes the software painter core. Fonts can be registered from
+//! alone and exposes the software painter core. In a browser the `web-backend`
+//! feature adds `WebBackend`, whose windows are elements of the page. Fonts can be registered from
 //! memory with [`set_default_font`]/[`add_font`] instead of scanning the system
 //! font directories.
 
@@ -35,6 +36,16 @@ mod scene;
 pub mod snapshot;
 mod text;
 mod text_layout;
+#[cfg(all(feature = "web-backend", target_arch = "wasm32", target_os = "unknown"))]
+mod web;
+/// The parts of the browser backend that need no browser, for their tests.
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[path = "web/lock_state.rs"]
+mod web_lock_state;
+/// See `web_lock_state`.
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[path = "web/translate.rs"]
+mod web_translate;
 
 #[cfg(feature = "winit-backend")]
 mod backend;
@@ -42,7 +53,10 @@ mod backend;
 mod clipboard;
 #[cfg(feature = "winit-backend")]
 mod gl;
-#[cfg(feature = "winit-backend")]
+#[cfg(any(
+    feature = "winit-backend",
+    all(feature = "web-backend", target_arch = "wasm32", target_os = "unknown")
+))]
 mod sys;
 
 #[cfg(feature = "winit-backend")]
@@ -55,6 +69,8 @@ pub use offscreen::OffscreenBackend;
 pub use offscreen::PresentedFrame;
 pub use region::Region;
 pub use text::{add_font, measure as measure_text, set_default_family, set_default_font};
+#[cfg(all(feature = "web-backend", target_arch = "wasm32", target_os = "unknown"))]
+pub use web::WebBackend;
 
 /// The OpenGL binding a [`GlWidget`] draws with.
 #[cfg(feature = "winit-backend")]

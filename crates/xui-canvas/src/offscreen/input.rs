@@ -22,7 +22,7 @@ impl OffscreenBackend {
     /// stale when the event is one that can change how it looks, so a widget
     /// that forgets to invalidate cannot leave old pixels behind (see
     /// `Scene::mark_after`).
-    pub(super) fn deliver(&self, window: WindowId, target: WidgetId, event: &Event) -> bool {
+    pub(crate) fn deliver(&self, window: WindowId, target: WidgetId, event: &Event) -> bool {
         let sink = self
             .windows
             .borrow()
@@ -37,8 +37,7 @@ impl OffscreenBackend {
     /// node when none is focused there, so the app's shortcut hook still sees
     /// a key.
     fn inject_to_focus(&self, window: WindowId, event: &Event) -> bool {
-        let focused = (*self.focused.borrow())
-            .filter(|target| self.nodes.borrow().window_of(*target) == Some(window));
+        let focused = self.focused_in(window);
         // Tab moves the focus, unless its holder keeps Tab for itself.
         if let Some(backwards) = tab_press(event) {
             let next = self
@@ -54,24 +53,22 @@ impl OffscreenBackend {
         self.deliver(window, target, event)
     }
 
-    /// Moves the keyboard focus to `id`: the old holder gets `KillFocus`, `id`
+    /// Moves the keyboard focus of its window to `id`: the old holder gets `KillFocus`, `id`
     /// gets `SetFocus`. This is `Backend::focus`.
     pub(super) fn focus_node(&self, id: WidgetId) {
         let Some(window) = self.nodes.borrow().window_of(id) else {
             return;
         };
-        let previous = self.focused.borrow_mut().replace(id);
-        self.kill_focus(previous, id);
+        let previous = self.replace_focus(window, Some(id));
+        self.kill_focus(window, previous, id);
         self.deliver(window, id, &Event::SetFocus);
     }
 
     /// Tells `previous`, the node that held the focus, that `id` took it.
-    fn kill_focus(&self, previous: Option<WidgetId>, id: WidgetId) {
-        let Some(previous) = previous.filter(|previous| *previous != id) else {
-            return;
-        };
-        let window = self.nodes.borrow().window_of(previous);
-        if let Some(window) = window {
+    fn kill_focus(&self, window: WindowId, previous: Option<WidgetId>, id: WidgetId) {
+        let previous = previous.filter(|previous| *previous != id);
+        let there = previous.filter(|previous| self.nodes.borrow().contains(*previous));
+        if let Some(previous) = there {
             self.deliver(window, previous, &Event::KillFocus);
         }
     }
@@ -80,18 +77,10 @@ impl OffscreenBackend {
     /// surface of `window` that holds it loses it (`KillFocus`), as a press
     /// outside the popup dismisses it. Any other holder keeps the focus.
     fn dismiss_popup_focus(&self, window: WindowId) {
-        let popup = {
-            let nodes = self.nodes.borrow();
-            let mut focused = self.focused.borrow_mut();
-            let popup = focused.filter(|id| {
-                nodes.window_of(*id) == Some(window) && nodes.get(*id).is_some_and(|n| n.popup)
-            });
-            if popup.is_some() {
-                *focused = None;
-            }
-            popup
-        };
+        let is_popup = |id: &WidgetId| self.nodes.borrow().get(*id).is_some_and(|n| n.popup);
+        let popup = self.focused_in(window).filter(is_popup);
         if let Some(popup) = popup {
+            self.replace_focus(window, None);
             self.deliver(window, popup, &Event::KillFocus);
         }
     }
@@ -100,8 +89,8 @@ impl OffscreenBackend {
     /// it lands on before the node sees the press, and a node that already has
     /// the focus is not told again.
     fn focus_on_press(&self, window: WindowId, id: WidgetId) {
-        let previous = self.focused.borrow_mut().replace(id);
-        self.kill_focus(previous, id);
+        let previous = self.replace_focus(window, Some(id));
+        self.kill_focus(window, previous, id);
         if previous != Some(id) {
             self.deliver(window, id, &Event::SetFocus);
         }
@@ -148,8 +137,7 @@ impl OffscreenBackend {
             self.dismiss_popup_focus(window);
         }
         let handled = self.deliver(window, WidgetId::NONE, event);
-        let holder = (*self.focused.borrow())
-            .filter(|holder| self.nodes.borrow().window_of(*holder) == Some(window));
+        let holder = self.focused_in(window);
         holder.is_some_and(|holder| self.deliver(window, holder, event)) || handled
     }
 
@@ -179,6 +167,29 @@ impl OffscreenBackend {
             self.drop_hover_outside(window);
         }
         handled
+    }
+
+    /// [`OffscreenBackend::inject`] for a button or the wheel while `id` has locked
+    /// the pointer: it is for that node wherever the pointer stands, unless
+    /// another holds the capture.
+    #[cfg(any(
+        test,
+        all(feature = "web-backend", target_arch = "wasm32", target_os = "unknown")
+    ))]
+    pub(crate) fn inject_locked(&self, window: WindowId, id: WidgetId, event: Event) -> bool {
+        let captured = self.captured.borrow().is_some();
+        let bounds = absolute_bounds(&self.nodes.borrow(), id);
+        let (Some((x, y)), Some(bounds), false) = (event.position(), bounds, captured) else {
+            return self.inject(window, event);
+        };
+        if matches!(
+            event,
+            Event::MouseDown { .. } | Event::MouseDoubleClick { .. }
+        ) {
+            self.focus_on_press(window, id);
+        }
+        let event = translate(event, x - bounds.left, y - bounds.top);
+        self.deliver(window, id, &event)
     }
 
     /// Delivers `event` to the node or the window it is for.

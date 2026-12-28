@@ -3,8 +3,14 @@ use super::*;
 /// A backend that only creates its window when the loop starts, like `winit`:
 /// `run_with` reports a real DPI and then builds the app, so a test can prove
 /// the deferred path lays out at that DPI.
+#[derive(Default)]
 struct DeferredBackend {
     dpi: Cell<u32>,
+    /// Whether it keeps the app when `run` returns, as in a browser.
+    keeps: bool,
+    kept: RefCell<Option<Rc<dyn std::any::Any>>>,
+    /// Whether the window was closed.
+    closed: Cell<bool>,
 }
 
 impl Backend for DeferredBackend {
@@ -17,6 +23,13 @@ impl Backend for DeferredBackend {
         self.dpi.set(120);
         on_ready();
         0
+    }
+
+    fn keep_running(&self, app: Rc<dyn std::any::Any>) -> bool {
+        if self.keeps {
+            *self.kept.borrow_mut() = Some(app);
+        }
+        self.keeps
     }
 
     fn quit(&self, _code: i32) {}
@@ -33,7 +46,9 @@ impl Backend for DeferredBackend {
         Ok(WindowId::from_raw(1))
     }
 
-    fn close_window(&self, _window: WindowId) {}
+    fn close_window(&self, _window: WindowId) {
+        self.closed.set(true);
+    }
 
     fn create(&self, _parent: ParentRef, _spec: &NodeSpec) -> BackendResult<WidgetId> {
         Err(BackendError::CreateFailed("deferred test backend"))
@@ -97,7 +112,7 @@ fn run_app_builds_the_app_after_the_window_reports_its_dpi() {
         }
     }
 
-    let backend: Rc<dyn Backend> = Rc::new(DeferredBackend { dpi: Cell::new(96) });
+    let backend: Rc<dyn Backend> = Rc::new(DeferredBackend::default());
     let seen_dpi = Rc::new(Cell::new(0u32));
     let received = Rc::new(RefCell::new(Vec::new()));
     let seen_for_make = Rc::clone(&seen_dpi);
@@ -123,10 +138,39 @@ fn run_app_builds_the_app_after_the_window_reports_its_dpi() {
 }
 
 #[test]
+fn a_backend_whose_loop_is_not_its_own_keeps_the_app() {
+    struct Alive {
+        _life: Rc<()>,
+    }
+
+    impl App for Alive {
+        type Msg = ();
+
+        fn update(&mut self, _msg: (), _ui: &mut Ui<()>) {}
+    }
+
+    for keeps in [true, false] {
+        let backend = Rc::new(DeferredBackend {
+            keeps,
+            ..DeferredBackend::default()
+        });
+        let life = Rc::new(());
+        let of_app = Rc::clone(&life);
+        let dynamic: Rc<dyn Backend> = backend.clone();
+        run_app(dynamic, PlatformSpec::new("hosted"), move |_| Alive {
+            _life: of_app,
+        })
+        .expect("the app ran");
+        assert_eq!(Rc::strong_count(&life) == 2, keeps, "the app lives on");
+        assert_eq!(backend.closed.get(), !keeps, "its window stays open");
+    }
+}
+
+#[test]
 fn a_backend_that_leaves_reduced_motion_alone_reports_no_preference() {
     // `DeferredBackend` implements only the methods without a default, as an
     // existing backend written before `prefers_reduced_motion` does.
-    let backend = DeferredBackend { dpi: Cell::new(96) };
+    let backend = DeferredBackend::default();
     assert!(!backend.prefers_reduced_motion());
 }
 
@@ -135,7 +179,7 @@ fn a_backend_that_implements_no_clock_and_no_frames_gets_instant_changes() {
     use crate::motion::{Animated, Motion};
 
     // `DeferredBackend` leaves `now` and `request_frame` at their defaults.
-    let backend: Rc<dyn Backend> = Rc::new(DeferredBackend { dpi: Cell::new(96) });
+    let backend: Rc<dyn Backend> = Rc::new(DeferredBackend::default());
     let window = backend.open_window(&PlatformSpec::new("plain")).unwrap();
     assert_eq!(backend.now(), None);
     assert!(!backend.request_frame(window));

@@ -10,6 +10,7 @@ hands it to `xui_core::run_app`.
 | `WinitBackend` | `xui-canvas` | `winit` | `tiny-skia` → `softbuffer`, or GL | no | no |
 | `OffscreenBackend` | `xui-canvas` | none | `tiny-skia` into an RGBA surface | no | no |
 | `GlWidget` host | `xui-canvas` | `winit` | `glow`/OpenGL (whole client area) | no | no |
+| `WebBackend` | `xui-canvas` | elements of a web page | `tiny-skia` → a canvas | no | no |
 | `D2dBackend` | `xui-d2d` | one Win32 window | Direct2D and DirectWrite | yes (`HWND`) | yes |
 
 Every backend runs the **same portable widgets**. This is the point of the
@@ -94,6 +95,41 @@ let bytes = image.pixel(x, y);
 
 This is how the `xui-core` and `xui-canvas` unit tests render deterministic
 snapshots without a desktop.
+
+## `WebBackend` — in a web page
+
+`crates/xui-canvas/src/web/`, on `wasm32-unknown-unknown` with the `web-backend`
+feature, which the umbrella's `canvas` feature turns on there. It gives the
+`OffscreenBackend`, which paints and routes events, the elements and the events of
+the page:
+
+- **The browser owns the loop.** `run` returns at once and the backend keeps the app
+  (`Backend::keep_running`); every event, timer, wake and frame is a call from the
+  browser. A frame is asked for only when something changed.
+- **Pixels are the display's own.** A canvas has as many pixels as it covers of the
+  display, on its pixel grid, and the window's DPI is `96 × devicePixelRatio`. Zooming
+  the page or moving it to another display lays the app out again. Pointer positions
+  keep their fraction of a CSS pixel. `scripts/test_web.py` compares the page with the
+  canvas pixel by pixel at scales from 1 to 3.
+- **Windows.** The first fills the page; others float over it with a caption, and can
+  be moved, sized and closed. There is no modal loop.
+- **A finger or a pen** is a mouse with one button: it taps, taps twice and drags. A drag
+  over a list selects; it does not scroll it, for which there are the scroll bars.
+- **The pointer lock** is held once the browser grants it, which takes a click. One that is
+  refused is told as a lost one (`PointerLockLost`).
+- **Text** goes through a hidden text field, for input methods. A page may read the
+  clipboard only when the user pastes, so Ctrl+V arrives with the browser's `paste`
+  event; a Paste command of a menu brings what was pasted or copied in the app last. What
+  an input method is composing is not shown until it is done, and its list of candidates opens
+  at the corner of the page.
+- **`set_native_surface`** makes a `<canvas>` over the node, with a
+  `raw-window-handle` web handle (`canvas[data-raw-handle="…"]`). It is shown where a
+  native child window would be: not while a popup lies over the node.
+- **Fonts** have to be registered with `add_font`; the first is the default, the first
+  monospaced one is `"monospace"`.
+- `Instant::now` of the standard library panics there; use `Ui`'s clock or `web-time`.
+
+See `crates/xui/examples/web` for an app and how to build it.
 
 ## `D2dBackend` — Windows only, a fifth of the size
 

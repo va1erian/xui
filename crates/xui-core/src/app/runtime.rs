@@ -3,6 +3,7 @@
 //! The runtime that owns an app and drains its message queue, the [`Host`]
 //! trait the backend's event sink drives, and [`run_app`].
 
+use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
@@ -414,6 +415,9 @@ where
     };
 
     backend.run_with(window, &mut on_ready);
+    if backend.keep_running(Rc::clone(&runtime) as Rc<dyn Any>) {
+        return Ok(());
+    }
     backend.close_window(window);
     Ok(())
 }

@@ -4,8 +4,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use xui_canvas::OffscreenBackend;
 use xui_canvas::snapshot::{Gallery, SnapshotError};
-use xui_canvas::{OffscreenBackend, WinitBackend};
 use xui_core::app::{App, Ui};
 use xui_core::backend::{Backend, BackendError, PlatformSpec, Result, WindowIcon};
 use xui_core::{Dip, Theme};
@@ -103,8 +103,16 @@ impl Launch {
 }
 
 /// The backend an app runs on by default: the portable software backend.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub fn default_backend() -> Rc<dyn Backend> {
-    Rc::new(WinitBackend::new())
+    Rc::new(xui_canvas::WinitBackend::new())
+}
+
+/// The backend an app runs on by default: the page's. Running the app returns at
+/// once there, and the app goes on.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub fn default_backend() -> Rc<dyn Backend> {
+    Rc::new(xui_canvas::WebBackend::new())
 }
 
 /// Arranges for the offscreen run to save a light and a dark screenshot named

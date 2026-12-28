@@ -7,7 +7,7 @@
 //! from the generic [`Editor`](crate::Editor) so painting and the pure modules
 //! do not carry the app's message type.
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use std::rc::Rc;
 

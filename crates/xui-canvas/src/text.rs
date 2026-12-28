@@ -84,8 +84,9 @@ impl TextSystem {
 /// With no in-memory fonts this is [`FontSystem::new`], which scans the system
 /// font directories. With at least one it is built directly from the bytes:
 /// `fontdb` parses them in memory, so nothing is read from disk or memory-mapped,
-/// and the first loaded face is aliased as the generic sans, serif and monospace
-/// default so a run asking for one of them still resolves. Invalid bytes are
+/// and the first loaded face is aliased as the generic sans and serif default so
+/// a run asking for one of them still resolves. The first face that says it is
+/// monospaced is the monospace default, or the first face when none does. Invalid bytes are
 /// skipped by `fontdb` (it logs and moves on), never a panic.
 fn build_font_system() -> FontSystem {
     let fonts: Vec<Arc<Vec<u8>>> = PENDING_FONTS.with(|pending| pending.borrow().clone());
@@ -106,9 +107,16 @@ fn build_font_system() -> FontSystem {
     if let Some(name) = first_family {
         db.set_sans_serif_family(&name);
         db.set_serif_family(&name);
-        db.set_monospace_family(&name);
+        let monospaced = monospace_family(&db).unwrap_or(name);
+        db.set_monospace_family(&monospaced);
     }
     FontSystem::new_with_locale_and_db("en-US".to_owned(), db)
+}
+
+/// The family of the first face in `db` that says it is monospaced.
+fn monospace_family(db: &cosmic_text::fontdb::Database) -> Option<String> {
+    let face = db.faces().find(|face| face.monospaced)?;
+    face.families.first().map(|(name, _)| name.clone())
 }
 
 /// The line height for a font size, matching the widgets' design convention.
@@ -376,6 +384,30 @@ pub(crate) fn blend(
             if let Some(pixel) = PremultipliedColorU8::from_rgba(r, g, b, 255) {
                 pixels[at] = pixel;
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cosmic_text::fontdb::Database;
+
+    #[test]
+    fn the_monospace_default_is_the_first_monospaced_face() {
+        assert_eq!(monospace_family(&Database::new()), None);
+        let mut system = Database::new();
+        system.load_system_fonts();
+        // Rebuilt with a proportional face first; a computer without both kinds has
+        // nothing to tell apart.
+        let faces: Vec<_> = system.faces().cloned().collect();
+        let plain = faces.iter().find(|face| !face.monospaced);
+        let mono = faces.iter().find(|face| face.monospaced);
+        if let (Some(plain), Some(mono)) = (plain, mono) {
+            let mut db = Database::new();
+            db.push_face_info(plain.clone());
+            db.push_face_info(mono.clone());
+            assert_eq!(monospace_family(&db).as_ref(), Some(&mono.families[0].0));
         }
     }
 }

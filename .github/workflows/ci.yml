@@ -93,6 +93,32 @@ jobs:
       - run: rustup target add x86_64-unknown-linux-musl
       - run: cargo check -p xui-blitz --no-default-features --target x86_64-unknown-linux-musl
 
+  # The browser backend: it lints, and an app is used in a real browser at the
+  # display scales people have.
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo clippy -p xui --example web --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo build -p xui --example web --target wasm32-unknown-unknown
+      # The tool has to be of the version of the library.
+      - run: |
+          version=$(cargo tree -p xui --target wasm32-unknown-unknown --depth 3 --prefix none | sed -n 's/^wasm-bindgen v\([0-9.]*\).*/\1/p' | head -1)
+          cargo install wasm-bindgen-cli --locked --version "$version"
+          wasm-bindgen --target web --out-dir target/web target/wasm32-unknown-unknown/debug/examples/web.wasm
+          cp crates/xui/examples/web/index.html target/web/
+          cp ~/.cargo/registry/src/*/cosmic-text-*/fonts/InterVariable.ttf target/web/font.ttf
+      - run: pip install playwright==1.66.1
+      - run: playwright install --only-shell --with-deps chromium
+      - run: python scripts/test_web.py
+
   # Every example rendered headlessly, light and dark, so each PR has a
   # screenshot set to look at without a desktop or the sandbox. It also fails
   # on a layout report warning; the test job runs the same check as a gate, and

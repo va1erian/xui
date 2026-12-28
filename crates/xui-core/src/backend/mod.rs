@@ -55,6 +55,7 @@ pub use spec::{Backdrop, Decorations, PlatformSpec};
 pub use surface::{NativeSurface, NativeWindow};
 pub use text::{FontSpec, TextHit, TextLayout, TextShaper};
 
+use std::any::Any;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -103,6 +104,17 @@ pub trait Backend {
         let _ = window;
         on_ready();
         self.run()
+    }
+
+    /// Takes over keeping `app`, everything the running app is made of, alive.
+    ///
+    /// Asked once [`Backend::run_with`] has returned. A backend whose loop is not
+    /// its own, as in a browser, returns from it at once and is called again for
+    /// each event: it keeps `app` until [`Backend::quit`] and answers `true`. The
+    /// default answers `false`: the loop is over, and so is the app.
+    fn keep_running(&self, app: Rc<dyn Any>) -> bool {
+        let _ = app;
+        false
     }
 
     /// Ends the event loop with `code`.
