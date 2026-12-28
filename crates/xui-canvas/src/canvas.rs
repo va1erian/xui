@@ -325,6 +325,7 @@ impl Canvas for SkiaCanvas<'_> {
         // is drawn, at the full-size scale, so the image's left region stays at
         // the left edge when the right half is clipped away.
         let visible = self.limit().map_or(dest, |limit| intersect(dest, limit));
+        let visible = self.scissored(visible);
         if visible.is_empty() {
             return;
         }
@@ -342,7 +343,6 @@ impl Canvas for SkiaCanvas<'_> {
             && dest.width() as u32 == pixmap.width()
             && dest.height() as u32 == pixmap.height()
         {
-            let visible = self.scissored(visible);
             blit::unscaled(self.pixmap, pixmap, uploaded.opaque, dest, visible);
             return;
         }

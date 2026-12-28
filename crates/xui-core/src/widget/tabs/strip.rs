@@ -69,6 +69,7 @@ pub(super) fn select_tab<M: 'static>(ui: &Ui<M>, s: &Rc<Shared<M>>, index: usize
     if let Some(tab) = lay_out(ui, s) {
         s.underline.travel_to(ui, s.strip_id, tab);
     }
+    ui.invalidate(s.strip_id);
     slide::start(ui, s, previous);
     true
 }

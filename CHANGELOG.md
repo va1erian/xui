@@ -246,6 +246,12 @@
 
 ### Fixed
 
+- **A status line that counts no longer repaints every tab strip.** A changed
+  text lays the window out again, and `Tabs` repainted its strip on every such
+  pass. It does so only when a tab moved or shows something else now.
+- **Enlarged images in a partly repainted window.** `SkiaCanvas` rasterised the
+  whole of a scaled image for any repaint that touched its node; it now stops at
+  the repainted part, as it did for unscaled ones.
 - **`OffscreenBackend` keeps the keyboard focus of each window**, as the windowed
   backends do. Focusing a node in a second window took it from the first.
 - **`"monospace"` with registered fonts.** With fonts from `add_font` the generic

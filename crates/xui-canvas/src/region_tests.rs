@@ -4,7 +4,8 @@
 //! surface paint inside the region and leaves every other pixel alone.
 
 use xui_core::backend::{
-    Canvas, Corner, Dash, GradientStop, LinearGradient, PathPlacement, PathSeg, Rgba, Stroke,
+    Canvas, Corner, Dash, GradientStop, ImageSampling, LinearGradient, PathPlacement, PathSeg,
+    Rgba, Stroke,
 };
 use xui_core::geometry::{Point, Rect};
 use xui_core::image::Image;
@@ -339,4 +340,33 @@ fn a_region_off_the_surface_runs_and_changes_nothing() {
             .chunks(4)
             .all(|p| p == [PAPER.r, PAPER.g, PAPER.b, 255])
     );
+}
+
+/// Enlarged pictures, sharp and smooth, crossing every region edge.
+fn enlarged(canvas: &mut dyn Canvas, image: &Image) {
+    canvas.clear(PAPER);
+    canvas.draw_image_sampled(image, Rect::new(3, 5, 147, 117), ImageSampling::Nearest);
+    canvas.draw_image_sampled(image, Rect::new(20, 30, 103, 97), ImageSampling::Smooth);
+}
+
+#[test]
+fn a_region_repaint_of_enlarged_images_is_pixel_identical() {
+    check_regions(enlarged, 0);
+}
+
+#[test]
+fn an_enlarged_image_is_only_rasterised_inside_the_region() {
+    let image = checker(16);
+    let mut surface = Surface::new(W, H);
+    let area = Rect::new(10, 100, 150, 104);
+    let whole = Rect::new(0, 0, W as i32, H as i32);
+    surface.paint_region(area, |r| {
+        r.with_canvas_at(whole, 96, |c| {
+            c.draw_image_sampled(&image, whole, ImageSampling::Nearest);
+        });
+    });
+    // Pixels drawn outside the region stay behind in the scratch.
+    let row = W as usize * 4;
+    let outside = &surface.scratch[..area.top as usize * row];
+    assert!(outside.iter().all(|byte| *byte == 0));
 }
