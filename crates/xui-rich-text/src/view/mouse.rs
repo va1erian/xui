@@ -2,7 +2,7 @@
 
 //! Mouse presses, moves and releases.
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use xui_core::backend::Cursor;
 use xui_core::geometry::Point;

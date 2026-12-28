@@ -21,15 +21,38 @@ markdown = ["dep:xui-markdown"]
 
 [dependencies]
 xui-core = { path = "../xui-core" }
-xui-canvas = { path = "../xui-canvas", optional = true }
 xui-icons = { path = "../xui-icons", optional = true }
 xui-rich-text = { path = "../xui-rich-text", optional = true }
 xui-markdown = { path = "../xui-markdown", optional = true }
+
+# The window system of each target: `winit` on a desktop, the page in a browser.
+[target.'cfg(not(all(target_arch = "wasm32", target_os = "unknown")))'.dependencies]
+xui-canvas = { path = "../xui-canvas", optional = true, features = ["winit-backend"], default-features = false }
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+xui-canvas = { path = "../xui-canvas", optional = true, features = ["web-backend"], default-features = false }
 
 # The `widgets` example can show its page on the Direct2D backend
 # (`XUI_BACKEND=d2d`), so the two backends can be compared side by side.
 [target.'cfg(windows)'.dev-dependencies]
 xui-d2d = { path = "../xui-d2d" }
+
+# The `web` example in a page.
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dev-dependencies]
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = [
+    "CanvasRenderingContext2d",
+    "Document",
+    "Element",
+    "HtmlCanvasElement",
+    "Window",
+    "console",
+] }
+
+[[example]]
+name = "web"
+path = "examples/web/main.rs"
+required-features = ["canvas"]
 
 [[example]]
 name = "widgets"

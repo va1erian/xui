@@ -22,7 +22,7 @@ impl OffscreenBackend {
     /// stale when the event is one that can change how it looks, so a widget
     /// that forgets to invalidate cannot leave old pixels behind (see
     /// `Scene::mark_after`).
-    pub(super) fn deliver(&self, window: WindowId, target: WidgetId, event: &Event) -> bool {
+    pub(crate) fn deliver(&self, window: WindowId, target: WidgetId, event: &Event) -> bool {
         let sink = self
             .windows
             .borrow()

@@ -19,6 +19,8 @@ use xui_core::router::WidgetHost;
 
 use crate::Surface;
 use crate::text_layout::CosmicShaper;
+#[cfg(all(feature = "web-backend", target_arch = "wasm32", target_os = "unknown"))]
+use xui_core::Rect;
 
 mod backend;
 #[cfg(test)]
@@ -280,6 +282,37 @@ impl OffscreenBackend {
             .borrow()
             .get(&window.raw())
             .map_or(DEFAULT_DPI, |entry| entry.dpi)
+    }
+
+    /// Gives `window` another size and resolution, in device pixels. Its next
+    /// frame is painted whole.
+    #[cfg(all(feature = "web-backend", target_arch = "wasm32", target_os = "unknown"))]
+    pub(crate) fn resize(&self, window: WindowId, (width, height): (u32, u32), dpi: u32) {
+        if let Some(entry) = self.windows.borrow_mut().get_mut(&window.raw()) {
+            // While a frame is painted the surface is lent out; the page only
+            // reports sizes between events, so there is always one to replace.
+            entry.surface = Some(Surface::new(width, height));
+            entry.width = i32::try_from(width).unwrap_or(i32::MAX);
+            entry.height = i32::try_from(height).unwrap_or(i32::MAX);
+            entry.dpi = dpi;
+        }
+        self.invalidate_window(window);
+    }
+
+    /// The node whose pointer shape is shown at `(x, y)` of `window`: the one
+    /// that captured the pointer, or the topmost there.
+    #[cfg(all(feature = "web-backend", target_arch = "wasm32", target_os = "unknown"))]
+    pub(crate) fn pointed(&self, window: WindowId, x: i32, y: i32) -> Option<WidgetId> {
+        let captured = *self.captured.borrow();
+        let under = || crate::geometry::hit_test(&self.nodes.borrow(), window, x, y);
+        captured.or_else(|| under().map(|(id, _, _)| id))
+    }
+
+    /// The window and the place of the native surface of `id`, and whether it
+    /// is shown; see [`crate::geometry::surface_place`].
+    #[cfg(all(feature = "web-backend", target_arch = "wasm32", target_os = "unknown"))]
+    pub(crate) fn surface_place(&self, id: WidgetId) -> Option<(WindowId, Rect, bool)> {
+        crate::geometry::surface_place(&self.nodes.borrow(), id)
     }
 
     fn with_node<R>(&self, id: WidgetId, f: impl FnOnce(&mut Node) -> R) -> Option<R> {

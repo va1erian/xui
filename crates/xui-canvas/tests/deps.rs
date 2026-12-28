@@ -87,13 +87,29 @@ fn every_windowed_dependency_is_optional_and_feature_gated() {
 #[test]
 fn the_windowed_modules_are_feature_gated() {
     let lib = source("src/lib.rs");
-    for module in ["backend", "clipboard", "gl", "sys"] {
+    for module in ["backend", "clipboard", "gl"] {
         let gated = format!("#[cfg(feature = \"winit-backend\")]\nmod {module};");
         assert!(
             lib.contains(&gated),
             "`{module}` must be compiled only with `winit-backend`"
         );
     }
+    // A browser needs one thing of `sys`, which gates each of its modules.
+    let browser =
+        "all(feature = \"web-backend\", target_arch = \"wasm32\", target_os = \"unknown\")";
+    assert!(
+        lib.contains(&format!(
+            "#[cfg(any(\n    feature = \"winit-backend\",\n    {browser}\n))]\nmod sys;"
+        )),
+        "`sys` must be compiled only with `winit-backend` or in a browser"
+    );
+    let sys = source("src/sys/mod.rs");
+    let modules = sys.matches("pub(crate) mod ").count();
+    assert_eq!(
+        sys.matches("\n#[cfg(").count(),
+        modules,
+        "a gate for each module"
+    );
     assert!(
         lib.contains("#[cfg(feature = \"winit-backend\")]\npub use backend::WinitBackend;"),
         "`WinitBackend` must not exist without `winit-backend`"

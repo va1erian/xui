@@ -8,7 +8,7 @@
 //! the text jumping.
 
 use std::ops::Range;
-use std::time::Instant;
+use web_time::Instant;
 
 use xui_core::backend::Cursor;
 use xui_core::geometry::{Point, Rect};

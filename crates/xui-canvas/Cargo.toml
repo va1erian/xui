@@ -25,6 +25,9 @@ winit-backend = [
     "dep:glutin",
     "dep:windows",
 ]
+# The browser backend, `WebBackend`: DOM windows and input over the same software
+# painter. Only `wasm32-unknown-unknown` has it; elsewhere the feature adds nothing.
+web-backend = ["dep:js-sys", "dep:raw-window-handle", "dep:wasm-bindgen", "dep:web-sys"]
 
 [dependencies]
 xui-core = { path = "../xui-core" }
@@ -62,6 +65,47 @@ glutin = { version = "0.32", optional = true }
 windows = { version = "0.62", default-features = false, optional = true, features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+js-sys = { version = "0.3", optional = true }
+raw-window-handle = { version = "0.6", optional = true }
+wasm-bindgen = { version = "0.2", optional = true }
+web-sys = { version = "0.3", optional = true, features = [
+    "CanvasRenderingContext2d",
+    "Clipboard",
+    "ClipboardEvent",
+    "CompositionEvent",
+    "CssStyleDeclaration",
+    "DataTransfer",
+    "Document",
+    "DomRect",
+    "DomRectReadOnly",
+    "Element",
+    "Event",
+    "EventTarget",
+    "FocusOptions",
+    "HtmlCanvasElement",
+    "HtmlElement",
+    "HtmlTextAreaElement",
+    "ImageData",
+    "InputEvent",
+    "KeyboardEvent",
+    "MediaQueryList",
+    "MessageChannel",
+    "MessagePort",
+    "MouseEvent",
+    "Navigator",
+    "Node",
+    "Performance",
+    "PointerEvent",
+    "ResizeObserver",
+    "ResizeObserverBoxOptions",
+    "ResizeObserverEntry",
+    "ResizeObserverOptions",
+    "ResizeObserverSize",
+    "WheelEvent",
+    "Window",
 ] }
 
 [dev-dependencies]

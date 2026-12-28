@@ -2,7 +2,7 @@
 
 //! The editor's mutable state, shared by its painter and event mapper.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use xui_core::Dip;
 use xui_core::backend::{Cursor, TextShaper};

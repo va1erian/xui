@@ -8,6 +8,8 @@ repository = "https://github.com/va1erian/xui"
 readme = "README.md"
 
 [dependencies]
+# `std::time`, and the browser's clock where that one panics.
+web-time = "1"
 xui-core = { path = "../xui-core" }
 unicode-linebreak = "0.1"
 unicode-segmentation = "1"

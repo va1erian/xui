@@ -15,7 +15,6 @@ use xui_core::backend::{NativeSurface, WidgetId};
 use xui_core::geometry::Rect;
 
 use super::Shared;
-use crate::geometry::{Placement, intersect};
 use crate::sys::child_window::ChildWindow;
 
 /// One node's native child window.
@@ -85,21 +84,6 @@ impl Shared {
             child.window().set_cursor(icon);
         }
     }
-}
-
-/// Where a node's native window goes (its bounds) and whether it is shown: only
-/// while the node is visible, has an area, lies wholly inside its clips (a
-/// window cannot be clipped the way a painter is, and a part shown would not be
-/// the part the app drew) and no popup lies over it (a popup is drawn in the
-/// parent, under the window).
-pub(crate) fn native_place(placement: &Placement, popups: &[Rect]) -> (Rect, bool) {
-    let bounds = placement.bounds;
-    let whole = placement
-        .clip
-        .is_none_or(|clip| intersect(bounds, clip) == bounds);
-    let covered = popups.iter().any(|p| !intersect(*p, bounds).is_empty());
-    let shown = placement.visible && !bounds.is_empty() && whole && !covered;
-    (bounds, shown)
 }
 
 /// What to change to put a native window at `rect` (shown or not), from where

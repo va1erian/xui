@@ -13,7 +13,7 @@ use xui_core::backend::WidgetId;
 use xui_core::geometry::Rect;
 
 use super::App;
-use crate::backend::native::{native_place, placement_change, to_parent};
+use crate::backend::native::{placement_change, to_parent};
 use crate::geometry;
 use crate::sys::child_window;
 
@@ -74,17 +74,7 @@ impl App<'_> {
     /// `id`'s parent window, where its window goes there and whether it is
     /// shown; `None` when the node is gone.
     fn native_place(&self, id: WidgetId) -> Option<(u64, Rect, bool)> {
-        let nodes = self.shared.nodes.borrow();
-        let window = nodes.window_of(id)?;
-        let placement = geometry::placement(&nodes, id)?;
-        let popups: Vec<Rect> = nodes
-            .iter()
-            .filter(|(other, node)| node.popup && node.window == window && *other != id)
-            .filter_map(|(other, _)| geometry::placement(&nodes, other))
-            .filter(|p| p.visible)
-            .map(|p| p.visible_bounds())
-            .collect();
-        let (rect, shown) = native_place(&placement, &popups);
+        let (window, rect, shown) = geometry::surface_place(&self.shared.nodes.borrow(), id)?;
         Some((window.raw(), rect, shown))
     }
 
